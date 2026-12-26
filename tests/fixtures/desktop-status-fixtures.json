@@ -1,0 +1,370 @@
+{
+  "contract": "連携契約_REITPlatform v0.5 約束2（D109、AT-116）。expect.contract は SHISHOAI の読み替え（SHISHOAI 要件 H-R03）",
+  "note": "SODATEAI（API-DSK-04）・TSUGIMO（API-DSK-03）の利用状態の応答例。提供側の試験は自分の応答がこの body と同じになることを、受け手（SHISHOAI）の試験はこの body を読んで expect になることを確かめる（SHISHOAI は null の項目を読まないので、expect では省く）。SODATEAI と SHISHOAI に同じファイルを置く（中身を変えたら両方を同じに直す）。TSUGIMO の提供側は、同じ値を持つ TSUGIMO の backend/workers/api/test/fixtures/desktop-status.json（全部の状態）で試す。 contract は受け手（SHISHOAI）がサービスの定義の plans で読み替えた契約の状態で、提供側の応答の項目ではない。 SODATEAI の plan が growth で paid が false なのは、お支払いを確かめられない間（past_due）と止めた間（Stripe の paused）で、どちらも payment_issue と読む。このとき trial.questsLeft が返っても、SHISHOAI は残りの数を出さない（帯は支払いの案内だけ）。",
+  "cases": [
+    {
+      "name": "sodateai_free_before_start",
+      "service": "sodateai",
+      "body": {
+        "status": {
+          "started": false,
+          "plan": "free",
+          "paid": false,
+          "growthActive": false,
+          "trial": {
+            "questsLeft": 1,
+            "hasResult": false
+          }
+        }
+      },
+      "expect": {
+        "service": "sodateai",
+        "paid": false,
+        "started": false,
+        "trial": {
+          "questsLeft": 1,
+          "hasResult": false
+        },
+        "contract": "not_started"
+      }
+    },
+    {
+      "name": "sodateai_free_has_result",
+      "service": "sodateai",
+      "body": {
+        "status": {
+          "started": true,
+          "plan": "free",
+          "paid": false,
+          "growthActive": false,
+          "trial": {
+            "questsLeft": 0,
+            "hasResult": true
+          }
+        }
+      },
+      "expect": {
+        "service": "sodateai",
+        "paid": false,
+        "started": true,
+        "trial": {
+          "questsLeft": 0,
+          "hasResult": true
+        },
+        "contract": "free_result"
+      }
+    },
+    {
+      "name": "sodateai_paid",
+      "service": "sodateai",
+      "body": {
+        "status": {
+          "started": false,
+          "plan": "growth",
+          "paid": true,
+          "growthActive": true,
+          "trial": {
+            "questsLeft": null,
+            "hasResult": false
+          }
+        }
+      },
+      "expect": {
+        "service": "sodateai",
+        "paid": true,
+        "started": false,
+        "trial": {
+          "hasResult": false
+        },
+        "contract": "paid"
+      }
+    },
+    {
+      "name": "sodateai_payment_issue",
+      "service": "sodateai",
+      "body": {
+        "status": {
+          "started": false,
+          "plan": "growth",
+          "paid": false,
+          "growthActive": false,
+          "trial": {
+            "questsLeft": 1,
+            "hasResult": false
+          }
+        }
+      },
+      "expect": {
+        "service": "sodateai",
+        "paid": false,
+        "started": false,
+        "trial": {
+          "questsLeft": 1,
+          "hasResult": false
+        },
+        "contract": "payment_issue"
+      }
+    },
+    {
+      "name": "tsugimo_no_tenant",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": false,
+          "plan": null,
+          "paid": false,
+          "paidActive": false,
+          "free": null,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": false,
+        "contract": "no_tenant"
+      }
+    },
+    {
+      "name": "tsugimo_free_before_goal",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "free",
+          "paid": false,
+          "paidActive": false,
+          "free": {
+            "goalCreated": false,
+            "hasResult": false
+          },
+          "trial": {
+            "goalCreated": false,
+            "hasResult": false
+          }
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "trial": {
+          "goalCreated": false,
+          "hasResult": false
+        },
+        "contract": "free"
+      }
+    },
+    {
+      "name": "tsugimo_free_with_goal",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "free",
+          "paidActive": false,
+          "free": {
+            "goalCreated": true,
+            "hasResult": false
+          },
+          "paid": false,
+          "trial": {
+            "goalCreated": true,
+            "hasResult": false
+          }
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "trial": {
+          "goalCreated": true,
+          "hasResult": false
+        },
+        "contract": "free"
+      }
+    },
+    {
+      "name": "tsugimo_free_done",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "free_done",
+          "paid": false,
+          "paidActive": false,
+          "free": {
+            "goalCreated": true,
+            "hasResult": true
+          },
+          "trial": {
+            "goalCreated": true,
+            "hasResult": true
+          }
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "trial": {
+          "goalCreated": true,
+          "hasResult": true
+        },
+        "contract": "free_result"
+      }
+    },
+    {
+      "name": "tsugimo_paid",
+      "service": "tsugimo",
+      "body": {
+        "paid": true,
+        "status": {
+          "started": true,
+          "plan": "active",
+          "paid": true,
+          "paidActive": true,
+          "free": null,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": true,
+        "started": true,
+        "contract": "paid"
+      }
+    },
+    {
+      "name": "tsugimo_two_tenants_one_paid",
+      "service": "tsugimo",
+      "body": {
+        "paid": true,
+        "status": {
+          "started": true,
+          "plan": "active",
+          "paidActive": true,
+          "free": null,
+          "paid": true,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": true,
+        "started": true,
+        "contract": "paid"
+      }
+    },
+    {
+      "name": "tsugimo_canceled",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "canceled",
+          "paidActive": false,
+          "free": null,
+          "paid": false,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "contract": "canceled"
+      }
+    },
+    {
+      "name": "tsugimo_suspended",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "active",
+          "paidActive": false,
+          "free": null,
+          "paid": false,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "contract": "suspended"
+      }
+    },
+    {
+      "name": "tsugimo_past_due_in_grace",
+      "service": "tsugimo",
+      "body": {
+        "paid": true,
+        "status": {
+          "started": true,
+          "plan": "past_due",
+          "paidActive": true,
+          "free": null,
+          "paid": true,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": true,
+        "started": true,
+        "contract": "paid"
+      }
+    },
+    {
+      "name": "tsugimo_past_due_ended",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "past_due",
+          "paidActive": false,
+          "free": null,
+          "paid": false,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "contract": "payment_issue"
+      }
+    },
+    {
+      "name": "tsugimo_unpaid",
+      "service": "tsugimo",
+      "body": {
+        "paid": false,
+        "status": {
+          "started": true,
+          "plan": "unpaid",
+          "paidActive": false,
+          "free": null,
+          "paid": false,
+          "trial": null
+        }
+      },
+      "expect": {
+        "service": "tsugimo",
+        "paid": false,
+        "started": true,
+        "contract": "payment_issue"
+      }
+    }
+  ]
+}

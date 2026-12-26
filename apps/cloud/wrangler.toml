@@ -1,0 +1,58 @@
+# SHISHOAI サービス（Cloudflare Workers）。公開の手順は docs/production.md。
+# database_id と ACCESS_AUD・ACCESS_CERTS_URL は、運営の Cloudflare アカウントで作った値に置き換える。
+# 宛先の名前（routes）は、DNS に「プロキシあり」の記録が要る（docs/production.md の 3-6）。
+name = "shishoai-service"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "api.reit-platform.com/v1/*", zone_name = "reit-platform.com" },
+  { pattern = "admin.reit-platform.com/*", zone_name = "reit-platform.com" },
+  { pattern = "shishoai.reit-platform.com/*", zone_name = "reit-platform.com" },
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shishoai-service"
+database_id = "b7651edc-cabb-4af0-96c5-9de7ebfee8d1"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "shishoai-files"
+
+# 計測・ダウンロードの数え上げ・配る Skills の目録とファイルの呼び過ぎを止める（SR-10）。1つの IP から 60 秒に 30 回まで（数えはグループごと）
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+# 問い合わせは1通ごとにメールを送るので、もっと厳しくする。1つの IP から 60 秒に 3 回まで。
+# これが無いと、問い合わせは受けない。全体の1日の上限は INQUIRY_DAILY_MAX。1つの送り元は1日5通まで（送り元の印を作る秘密の鍵 INQUIRY_SECRET を wrangler secret で置く。無いと受けない）
+[[ratelimits]]
+name = "INQUIRY_LIMITER"
+namespace_id = "1002"
+simple = { limit = 3, period = 60 }
+
+[triggers]
+# 毎日 4:00（日本時間）に古い計測を消す
+crons = ["0 19 * * *"]
+
+[vars]
+ACCESS_AUD = "578458ea8e7180189432bc1e4cc4e440e5b77816fc9871408be2be75a43b283a"
+ACCESS_CERTS_URL = "https://tight-wave-a1f8.cloudflareaccess.com/cdn-cgi/access/certs"
+MAIL_FROM = "SHISHOAI <noreply@reit-platform.com>"
+# 1日（日本時間）に受ける問い合わせの上限。メールの送信枠より小さくする
+INQUIRY_DAILY_MAX = "200"
+# トップの LP を検索に出すか（D-59⑤）。先行公開のあいだは置かない（noindex を付ける）。一般公開（D-56）で "yes" にする
+# SITE_INDEX = "yes"
+# 運営の署名の公開鍵（Ed25519、SPKI の DER を base64）。アプリの SKILLS_DIST.publicKey と同じ値（D-54、docs/production.md）。空のあいだは Skills を受けない
+SKILLS_PUBLIC_KEY = "MCowBQYDK2VwAyEAOkDQT7/QiYgntQ3Ho8HNlS4pA0ZfjMTT+GVxxxK1VLI="
+# RE:IT アカウントの発行元と公開鍵（JWKS）の場所。空のあいだは配る Skills の目録とファイルを出さない（API-SKL-07、OQ-API-09）
+ACCOUNT_ISSUER = "https://account.reit-platform.com"
+ACCOUNT_JWKS_URL = "https://account.reit-platform.com/.well-known/jwks.json"
+# 次のものは wrangler secret put で置く（このファイルに書かない。公開のリポジトリにメールを載せないため）：
+#   RESEND_API_KEY・INQUIRY_SECRET・ADMIN_EMAILS（ダッシュボードを見てよいメール、カンマ区切り）・INQUIRY_TO（問い合わせの受け先）
+#   ADMIN_SERVICE_TOKENS（運営の PC の SHISHOAI が Skills を載せるときの Access の通行証の ID、カンマ区切り）
+#   DIST_CLIENT_SECRET（RE:IT アカウントに登録した置き場 shishoai-dist の秘密。無いと有料向けの Skills を出さない、D-57）

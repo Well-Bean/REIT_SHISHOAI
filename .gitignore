@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+*.log
+.env*
+.DS_Store
+*.db
+*.db-wal
+*.db-shm
+test-output/
+# 個人情報を含む資料・キャラの材料は入れない（AIR-10・D-32）
+/doc/
+*.docx
+.cache/
+# LP の元は非公開リポジトリ REIT_SHISHOAI_LP に置く（代表の実名を含む。D-42、docs/lp.md）
+/site/

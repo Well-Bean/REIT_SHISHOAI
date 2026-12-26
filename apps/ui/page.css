@@ -1,0 +1,34 @@
+/* 光の門（決定案 C-1 AURORA／C-2 SUNRISE）。色はスキン、位置と強さは画面（data-scene）で変わる */
+:root { --vy: 26%; --rings-k: 1; --core-k: 0.75; }
+:root[data-scene='work'] { --vy: 50%; --rings-k: 0.5; --core-k: 0.35; }
+/* 設定・ヘルプなどの画面 */
+:root[data-scene='page'] { --vy: 30%; --rings-k: 0.45; --core-k: 0.4; }
+/* 作業空間が回っている間も、下の切替は面から外して動かさない（2.4.15）。名前は文書の側で付けないと効かないので、part で指す */
+app-shell::part(dock) { view-transition-name: dock; }
+body {
+  /* 余白があると、窓いっぱいの画面がはみ出して、枠ごと動いてしまう */
+  margin: 0;
+  background: radial-gradient(ellipse 900px 700px at 50% var(--vy), var(--glow) 0%, var(--glow-mid) 40%, var(--bg) 100%) fixed var(--bg);
+  font-size: 15px; overflow: hidden;
+}
+/* 光を囲む7本の輪。内側ほど濃い */
+body::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: var(--rings-k);
+  --at: circle at 50% var(--vy);
+  background:
+    radial-gradient(var(--at), transparent 44px, color-mix(in srgb, var(--ring) 55%, transparent) 44.5px 45.5px, transparent 46px),
+    radial-gradient(var(--at), transparent 94px, color-mix(in srgb, var(--ring) 40%, transparent) 94.5px 95.5px, transparent 96px),
+    radial-gradient(var(--at), transparent 169px, color-mix(in srgb, var(--ring) 30%, transparent) 169.5px 170.5px, transparent 171px),
+    radial-gradient(var(--at), transparent 279px, color-mix(in srgb, var(--ring) 22%, transparent) 279.5px 280.5px, transparent 281px),
+    radial-gradient(var(--at), transparent 439px, color-mix(in srgb, var(--ring) 16%, transparent) 439.5px 440.5px, transparent 441px),
+    radial-gradient(var(--at), transparent 659px, color-mix(in srgb, var(--ring) 11%, transparent) 659.5px 660.5px, transparent 661px),
+    radial-gradient(var(--at), transparent 949px, color-mix(in srgb, var(--ring) 8%, transparent) 949.5px 950.5px, transparent 951px);
+}
+/* 光の芯。今日の段取りでは透明度だけがゆっくり変わる */
+body::after {
+  content: ''; position: fixed; left: 50%; top: var(--vy); width: 260px; height: 260px; translate: -50% -50%;
+  border-radius: 50%; pointer-events: none; z-index: -1; background: var(--core); opacity: var(--core-k);
+}
+:root[data-scene='today'] body::after { animation: breath 5s ease-in-out infinite; }
+@keyframes breath { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { :root[data-scene='today'] body::after { animation: none; } }

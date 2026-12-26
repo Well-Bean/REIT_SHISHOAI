@@ -1,0 +1,29 @@
+{
+  "id": "sunrise",
+  "name": "SUNRISE",
+  "scheme": "dark",
+  "gate": "line",
+  "tokens": {
+    "bg": "#0b0a22",
+    "glow": "#c2416b",
+    "glow-mid": "#3a1b5e",
+    "ring": "#ffc24b",
+    "core": "radial-gradient(circle, rgba(255,255,255,.9) 0%, rgba(255,170,110,.65) 22%, rgba(255,194,75,.12) 55%, transparent 70%)",
+    "panel": "#1a1436",
+    "panel-raised": "#2c2152",
+    "code-bg": "#0b0a22",
+    "border": "#4a3a78",
+    "border-strong": "#8a76b8",
+    "backdrop": "rgb(5 3 14 / .66)",
+    "text": "#fff6ec",
+    "text-muted": "#cdbfdd",
+    "accent": "#ffc24b",
+    "accent-text": "#0b0a22",
+    "added": "#7df0a8",
+    "removed": "#ff9bad",
+    "danger": "#ff9bad",
+    "radius": "14px",
+    "font": "'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif",
+    "font-mono": "'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'Hiragino Sans', 'Yu Gothic UI', monospace"
+  }
+}

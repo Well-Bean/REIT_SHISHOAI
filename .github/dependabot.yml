@@ -1,0 +1,14 @@
+# 依存と GitHub Actions の更新の知らせ（SR-7）。脆弱性の知らせは GitHub の Dependabot alerts を有効にして受け取る。
+# 版はすべて固定しているので、上げるのは人が確かめてから（npm run check と npm audit を通す）。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

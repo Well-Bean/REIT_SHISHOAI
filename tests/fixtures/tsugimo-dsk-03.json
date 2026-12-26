@@ -1,0 +1,142 @@
+{
+  "_note": "TSUGIMO の API-DSK-03 の状態ごとの実際の応答。REIT_TSUGIMO の backend/workers/api/test/fixtures/desktop-status.json の写し（TSUGIMO の試験が本物の処理で作って突き合わせる）。片方だけ直さない。",
+  "noTenant": {
+    "paid": false,
+    "status": {
+      "started": false,
+      "plan": null,
+      "paidActive": false,
+      "free": null,
+      "paid": false,
+      "trial": null
+    }
+  },
+  "freeBeforeGoal": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "free",
+      "paidActive": false,
+      "free": {
+        "goalCreated": false,
+        "hasResult": false
+      },
+      "paid": false,
+      "trial": {
+        "goalCreated": false,
+        "hasResult": false
+      }
+    }
+  },
+  "freeWithGoal": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "free",
+      "paidActive": false,
+      "free": {
+        "goalCreated": true,
+        "hasResult": false
+      },
+      "paid": false,
+      "trial": {
+        "goalCreated": true,
+        "hasResult": false
+      }
+    }
+  },
+  "freeDone": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "free_done",
+      "paidActive": false,
+      "free": {
+        "goalCreated": true,
+        "hasResult": true
+      },
+      "paid": false,
+      "trial": {
+        "goalCreated": true,
+        "hasResult": true
+      }
+    }
+  },
+  "paid": {
+    "paid": true,
+    "status": {
+      "started": true,
+      "plan": "active",
+      "paidActive": true,
+      "free": null,
+      "paid": true,
+      "trial": null
+    }
+  },
+  "twoTenantsOnePaid": {
+    "paid": true,
+    "status": {
+      "started": true,
+      "plan": "active",
+      "paidActive": true,
+      "free": null,
+      "paid": true,
+      "trial": null
+    }
+  },
+  "canceled": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "canceled",
+      "paidActive": false,
+      "free": null,
+      "paid": false,
+      "trial": null
+    }
+  },
+  "suspended": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "active",
+      "paidActive": false,
+      "free": null,
+      "paid": false,
+      "trial": null
+    }
+  },
+  "pastDueInGrace": {
+    "paid": true,
+    "status": {
+      "started": true,
+      "plan": "past_due",
+      "paidActive": true,
+      "free": null,
+      "paid": true,
+      "trial": null
+    }
+  },
+  "pastDueEnded": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "past_due",
+      "paidActive": false,
+      "free": null,
+      "paid": false,
+      "trial": null
+    }
+  },
+  "unpaid": {
+    "paid": false,
+    "status": {
+      "started": true,
+      "plan": "unpaid",
+      "paidActive": false,
+      "free": null,
+      "paid": false,
+      "trial": null
+    }
+  }
+}

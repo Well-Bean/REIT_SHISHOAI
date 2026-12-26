@@ -1,0 +1,61 @@
+{
+  "name": "shishoai",
+  "productName": "SHISHOAI",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/desktop/main.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "imports": {
+    "#core/*": "./packages/core/src/*.ts",
+    "#contracts/*": "./packages/contracts/src/*.ts",
+    "#providers/*": "./packages/providers/src/*.ts",
+    "#ui-kit/*": "./packages/ui-kit/src/*.ts",
+    "#runtime/*": "./apps/runtime/src/*.ts",
+    "#cloud/*": "./apps/cloud/src/*.ts"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.ts",
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/build.ts && electron .",
+    "typecheck": "tsc --noEmit",
+    "lint": "node scripts/check-boundaries.ts && node scripts/check-security.ts",
+    "test": "node --test \"tests/unit/**/*.test.ts\" \"tests/acceptance/**/*.test.ts\"",
+    "test:e2e": "node scripts/build.ts && node --test --test-concurrency=1 \"tests/e2e/**/*.test.ts\"",
+    "test:real": "node --test --test-concurrency=1 \"tests/real/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "dist:win": "node scripts/build.ts && electron-builder --win --x64 --publish never",
+    "dist:mac": "node scripts/build.ts && electron-builder --mac --publish never",
+    "dist:check": "node scripts/check-dist.ts && node scripts/smoke-packaged.ts",
+    "sbom": "node scripts/sbom.ts",
+    "repo:fresh": "node scripts/fresh-repo.ts",
+    "release:manifest": "node scripts/release-manifest.ts release",
+    "skills:sign": "node scripts/skill-sign.ts",
+    "site:publish": "node scripts/site-publish.ts"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "node-pty": "1.1.0",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "@anthropic-ai/sdk": "1.18.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "@xterm/xterm": "6.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.2",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "tar": "8.1.5"
+  }
+}

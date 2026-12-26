@@ -1,0 +1,64 @@
+# 配布物の作り方（FR-1、D-19：コード署名・自動更新はしない）。手順は docs/production.md
+appId: com.reit-platform.shishoai
+productName: SHISHOAI
+copyright: Copyright (c) 2026 RE:IT Platform
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - '!dist/**/*.map'
+  - package.json
+  - LICENSE
+asar: true
+# 同梱する部品の利用条件は、入れ物（asar）の外にも置き、ファイルとして読めるようにする（D-48）
+extraResources:
+  - from: dist/THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+# ネイティブの部品は asar の外に出す（node-pty の spawn-helper は実行できる場所に要る）
+asarUnpack:
+  - node_modules/node-pty/**
+  - node_modules/@napi-rs/**
+# Electron の起動時の口を閉じる（SR-7）。runAsNode は .js の CLI を Node として動かすのに使うので残す
+electronFuses:
+  runAsNode: true
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+  # 署名しない Mac（Apple silicon）で、口を閉じたあとも起動できるよう、仮の署名を付け直す
+  resetAdHocDarwinSignature: true
+# N-API の作り置きを使うので、組み直さない
+npmRebuild: false
+nodeGypRebuild: false
+# 自動更新の情報（latest.yml など）は作らない
+publish: null
+generateUpdatesFilesForAllChannels: false
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  minimumSystemVersion: '13.0'
+  artifactName: SHISHOAI-${version}-${arch}.${ext}
+dmg:
+  writeUpdateInfo: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: SHISHOAI-Setup-${version}.${ext}
+  signAndEditExecutable: true
+nsis:
+  # 専用モードの入口の印を残す（D-70④）
+  include: build/installer.nsh
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  differentialPackage: false

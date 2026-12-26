@@ -1,0 +1,29 @@
+{
+  "id": "aurora",
+  "name": "AURORA",
+  "scheme": "dark",
+  "gate": "arch",
+  "tokens": {
+    "bg": "#0a0618",
+    "glow": "#4a2596",
+    "glow-mid": "#22124f",
+    "ring": "#7cf5ff",
+    "core": "radial-gradient(circle, rgba(255,255,255,.9) 0%, rgba(255,170,230,.45) 22%, rgba(124,245,255,.12) 55%, transparent 70%)",
+    "panel": "#17103a",
+    "panel-raised": "#281c5c",
+    "code-bg": "#0a0618",
+    "border": "#43348a",
+    "border-strong": "#7a6bc4",
+    "backdrop": "rgb(5 3 14 / .66)",
+    "text": "#f3f0ff",
+    "text-muted": "#b1a7de",
+    "accent": "#7cf5ff",
+    "accent-text": "#0a0618",
+    "added": "#7df0a8",
+    "removed": "#ff9bad",
+    "danger": "#ff9bad",
+    "radius": "14px",
+    "font": "'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif",
+    "font-mono": "'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'Hiragino Sans', 'Yu Gothic UI', monospace"
+  }
+}

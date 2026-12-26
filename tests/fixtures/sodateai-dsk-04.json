@@ -1,0 +1,36 @@
+{
+  "_note": "SODATEAI の API-DSK-04 の状態ごとの実際の応答。REIT_SODATEAI の services/api/test/api.test.ts（SHISHOAI 向けの利用状態）が本物の処理で確かめている値の写し。片方だけ直さない。",
+  "freeBeforeStart": {
+    "status": {
+      "started": false,
+      "plan": "free",
+      "growthActive": false,
+      "trial": {
+        "questsLeft": 1,
+        "hasResult": false
+      }
+    }
+  },
+  "freeCleared": {
+    "status": {
+      "started": true,
+      "plan": "free",
+      "growthActive": false,
+      "trial": {
+        "questsLeft": 0,
+        "hasResult": true
+      }
+    }
+  },
+  "growth": {
+    "status": {
+      "started": false,
+      "plan": "growth",
+      "growthActive": true,
+      "trial": {
+        "questsLeft": null,
+        "hasResult": false
+      }
+    }
+  }
+}

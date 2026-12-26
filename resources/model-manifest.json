@@ -1,0 +1,155 @@
+{
+  "version": 4,
+  "updatedAt": "2026-12-25T00:00:00.000Z",
+  "providers": {
+    "claude_code": {
+      "cli": {
+        "min": "2.1.200",
+        "recommended": "2.1.337"
+      },
+      "models": [
+        {
+          "id": "opus",
+          "label": "Opus",
+          "status": "current"
+        },
+        {
+          "id": "fable",
+          "label": "Fable",
+          "status": "current"
+        },
+        {
+          "id": "sonnet",
+          "label": "Sonnet",
+          "status": "current"
+        },
+        {
+          "id": "haiku",
+          "label": "Haiku",
+          "status": "current"
+        },
+        {
+          "id": "opusplan",
+          "label": "Opus Plan Mode",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-fable-5-1",
+          "label": "Fable 5.1",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-fable-5",
+          "label": "Fable 5",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-opus-5",
+          "label": "Opus 5",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-sonnet-5",
+          "label": "Sonnet 5",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-opus-4-8",
+          "label": "Opus 4.8",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-opus-4-7",
+          "label": "Opus 4.7",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-opus-4-6",
+          "label": "Opus 4.6",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-sonnet-4-6",
+          "label": "Sonnet 4.6",
+          "status": "legacy"
+        },
+        {
+          "id": "claude-haiku-4-5-20251001",
+          "label": "Haiku 4.5",
+          "status": "legacy"
+        }
+      ]
+    },
+    "codex": {
+      "cli": {
+        "min": "0.140.0",
+        "recommended": "0.177.3"
+      },
+      "models": [
+        {
+          "id": "gpt-6.3-astra",
+          "label": "GPT-6.3 Astra",
+          "status": "current",
+          "addedAt": "2026-12-25T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6-sol",
+          "label": "GPT-6 Sol",
+          "status": "current",
+          "addedAt": "2026-12-25T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6.2-astra",
+          "label": "GPT-6.2 Astra",
+          "status": "current",
+          "addedAt": "2026-12-12T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "label": "GPT-6.2 Sol",
+          "status": "current",
+          "addedAt": "2026-12-12T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6-astra",
+          "label": "GPT-6 Astra",
+          "status": "current",
+          "addedAt": "2026-12-12T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6.1-sol",
+          "label": "GPT-6.1 Sol",
+          "status": "current",
+          "addedAt": "2026-12-12T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "label": "GPT-6.1 Terra",
+          "status": "current",
+          "addedAt": "2026-12-12T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-6-luna",
+          "label": "GPT-6 Luna",
+          "status": "current",
+          "addedAt": "2026-12-12T00:00:00.000Z"
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "label": "GPT-5.6-Luna",
+          "status": "current"
+        },
+        {
+          "id": "gpt-5.6-sol",
+          "label": "GPT-5.6 Sol",
+          "status": "legacy"
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "label": "GPT-5.6 Terra",
+          "status": "legacy"
+        }
+      ]
+    }
+  }
+}

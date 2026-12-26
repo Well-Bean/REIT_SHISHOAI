@@ -1,0 +1,112 @@
+# 配布物を作る（FR-1、D-19）。手で動かす。コード署名・自動更新の情報は作らない。
+# できたものは下書きの GitHub Release に置く。公開と R2 への置き直しは docs/production.md の手順で人が行う。
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 系統（stable＝安定版、beta＝先行版）
+        type: choice
+        options: [beta, stable]
+        default: beta
+      notes:
+        description: 変更点（1行に1つ、3つまで、1つ80字まで）
+        type: string
+        required: true
+      min_supported:
+        description: これより古い版には「必ず更新」を出す（空なら出さない）
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            dist: dist:win
+          - os: macos-latest
+            dist: dist:mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      # Intel Mac 向けにも、鍵の保管の部品（N-API の作り置き）を入れる
+      - if: runner.os == 'macOS'
+        # 版は package-lock.json にある @napi-rs/keyring と同じ。入れるときに、入れた部品のプログラムは動かさない
+        run: npm install --no-save --force --ignore-scripts @napi-rs/keyring-darwin-x64@2.1.2 @napi-rs/keyring-darwin-arm64@2.1.2
+      - run: npm run ${{ matrix.dist }}
+      - run: npm run dist:check
+        env:
+          # AT-063：実名の一覧はリポジトリに入れず、Secrets に置いたときだけ渡す（無ければ、実名の照合だけを飛ばす。D-61）。
+          # 依存の導入（npm ci）やビルドには見せず、照らし合わせるこの手順にだけ渡す
+          SHISHOAI_FORBIDDEN_NAMES: ${{ secrets.SHISHOAI_FORBIDDEN_NAMES }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ runner.os }}
+          path: |
+            release/*.exe
+            release/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - run: node scripts/build.ts && npm run sbom
+      - name: SHA-512 と latest.json
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          NOTES: ${{ inputs.notes }}
+          MIN_SUPPORTED: ${{ inputs.min_supported }}
+        run: |
+          args=(--channel "$CHANNEL")
+          while IFS= read -r line; do [ -n "$line" ] && args+=(--note "$line"); done <<< "$NOTES"
+          [ -n "$MIN_SUPPORTED" ] && args+=(--min "$MIN_SUPPORTED")
+          node scripts/release-manifest.ts release "${args[@]}"
+      - name: 下書きの GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          prerelease=$([ "$CHANNEL" = beta ] && echo --prerelease || true)
+          {
+            echo "SHA-512（ダウンロードしたファイルと照らし合わせてください）"
+            echo
+            echo '```'
+            cat release/SHA512SUMS.txt
+            echo '```'
+          } > release/body.md
+          gh release create "v$version" --draft --target "$GITHUB_SHA" $prerelease --title "SHISHOAI $version" --notes-file release/body.md \
+            release/*.exe release/*.dmg release/latest.json release/SHA512SUMS.txt release/sbom.cdx.json
