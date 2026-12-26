@@ -3,7 +3,7 @@
  * AI はテスト用（ネットも利用枠も使わない）。作るファイルは一時の「ドキュメント」の中だけ
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -12,7 +12,8 @@ import { launch, screenshot } from '../support/electron.ts';
 import { CODEX_ENV, installCodex } from '../support/fake-cli.ts';
 
 function place(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'shishoai-e2e-'));
+  // 画面に出る場所と比べるので、短い名前（RUNNER~1）ではなく本当の名前にそろえる
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'shishoai-e2e-')));
   const open: ElectronApplication[] = [];
   // Windows では、アプリが閉じ終わるまでファイルを消せない
   t.after(async () => {
