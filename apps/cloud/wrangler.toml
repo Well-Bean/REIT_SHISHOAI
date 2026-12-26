@@ -46,7 +46,7 @@ MAIL_FROM = "SHISHOAI <noreply@reit-platform.com>"
 # 1日（日本時間）に受ける問い合わせの上限。メールの送信枠より小さくする
 INQUIRY_DAILY_MAX = "200"
 # トップの LP を検索に出すか（D-59⑤）。先行公開のあいだは置かない（noindex を付ける）。一般公開（D-56）で "yes" にする
-# SITE_INDEX = "yes"
+SITE_INDEX = "yes"
 # 運営の署名の公開鍵（Ed25519、SPKI の DER を base64）。アプリの SKILLS_DIST.publicKey と同じ値（D-54、docs/production.md）。空のあいだは Skills を受けない
 SKILLS_PUBLIC_KEY = "MCowBQYDK2VwAyEAOkDQT7/QiYgntQ3Ho8HNlS4pA0ZfjMTT+GVxxxK1VLI="
 # RE:IT アカウントの発行元と公開鍵（JWKS）の場所。空のあいだは配る Skills の目録とファイルを出さない（API-SKL-07、OQ-API-09）

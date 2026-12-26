@@ -1,6 +1,6 @@
 # SHISHOAI（ししょーAI）
 
-Claude Code・Codex で動く、Mac・Windows 向けの無料デスクトップアプリです。開発中で、まだ配布していません。
+Claude Code・Codex で動く無料のデスクトップアプリです。Windows 版を [shishoai.reit-platform.com](https://shishoai.reit-platform.com/) で配布します。Mac 版は2027年1月に公開予定です。
 
 ## 動かす
 
