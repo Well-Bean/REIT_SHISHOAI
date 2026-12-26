@@ -49,7 +49,7 @@ jobs:
       # Intel Mac 向けにも、鍵の保管の部品（N-API の作り置き）を入れる
       - if: runner.os == 'macOS'
         # 版は package-lock.json にある @napi-rs/keyring と同じ。入れるときに、入れた部品のプログラムは動かさない
-        run: npm install --no-save --force --ignore-scripts @napi-rs/keyring-darwin-x64@2.1.2 @napi-rs/keyring-darwin-arm64@2.1.2
+        run: npm install --no-save --force --ignore-scripts @napi-rs/keyring-darwin-x64@2.1.3 @napi-rs/keyring-darwin-arm64@2.1.3
       - run: npm run ${{ matrix.dist }}
       - run: npm run dist:check
         env:

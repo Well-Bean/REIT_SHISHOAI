@@ -1,6 +1,6 @@
 /** 本物の Runtime を一時フォルダで動かす、受入テストの共通部品。 */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -24,7 +24,8 @@ export interface HarnessOptions extends Partial<Pick<RuntimeOptions, 'manifestUr
 }
 
 export class Harness {
-  readonly root = mkdtempSync(join(tmpdir(), 'shishoai-test-'));
+  // GitHub の Windows では一時フォルダが短い名前（RUNNER~1）で返る。アプリが返す本当の名前と比べられるようにそろえる
+  readonly root = realpathSync.native(mkdtempSync(join(tmpdir(), 'shishoai-test-')));
   readonly folder = join(this.root, '作業 フォルダ');
   readonly logs: string[] = [];
   readonly secret = randomBytes(32).toString('base64url');
