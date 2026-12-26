@@ -37,7 +37,7 @@
     "site:publish": "node scripts/site-publish.ts"
   },
   "dependencies": {
-    "@napi-rs/keyring": "2.1.2",
+    "@napi-rs/keyring": "2.1.3",
     "node-pty": "1.1.0",
     "ws": "8.23.1"
   },
