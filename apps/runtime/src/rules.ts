@@ -67,11 +67,11 @@ function claudeLinked(folder: string): boolean {
 }
 
 /**
- * AI に渡すルールの文。Claude Code にはフォルダの設定（フック・MCP サーバー・許可）を読み込ませないので、
+ * AI に渡すルールの文。どの AI にもフォルダの設定（フック・MCP サーバー・許可）を読み込ませないので、
  * ルールの文だけを SHISHOAI が読んで渡す（SR-6）。
- * Claude Code と同じ順で読む：CLAUDE.md があればそれ（「@AGENTS.md」の行は AGENTS.md の中身に置き換える）、無ければ AGENTS.md。
+ * Codex には AGENTS.md だけを渡す。Claude Code（claudeMd）には同じ順で読む：CLAUDE.md があればそれ（「@AGENTS.md」の行は AGENTS.md の中身に置き換える）、無ければ AGENTS.md。
  */
-export function rulesForPrompt(folder: string): string | null {
+export function rulesForPrompt(folder: string, claudeMd: boolean): string | null {
   const read = (name: string): string | null => {
     const file = join(folder, name);
     // リンクは読まない（フォルダの外や、AI に読ませないファイルを指せるため）。大きすぎるものも読まない
@@ -80,7 +80,7 @@ export function rulesForPrompt(folder: string): string | null {
     return readFileSync(file, 'utf8').slice(0, RULES_MAX);
   };
   const agents = read(AGENTS);
-  const claude = read(CLAUDE);
+  const claude = claudeMd ? read(CLAUDE) : null;
   const text = claude === null ? agents : claude.replace(new RegExp(LINK.source, 'gm'), () => agents ?? '');
   return text?.trim() || null;
 }

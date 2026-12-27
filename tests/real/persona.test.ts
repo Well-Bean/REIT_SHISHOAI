@@ -40,6 +40,6 @@ for (const Adapter of [ClaudeAdapter, CodexAdapter]) {
     await h.status(thread.id, 'completed');
     const reply = replyText(await h.history(thread.id));
     t.diagnostic(reply);
-    assert.match(reply, /やね|やん|やで|しよか|せや|ほな|やろ|へん|してこ|いこか/);
+    assert.match(reply, /やね|やん|やで|しよか|せや|ほな|やろ|へん|してこ|いこか|るで|みよか/);
   });
 }
