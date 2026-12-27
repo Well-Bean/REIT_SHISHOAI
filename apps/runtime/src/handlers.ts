@@ -320,13 +320,18 @@ export function createHandlers(deps: {
       await support.send(body, email, diagnostics);
       return { ok: true };
     },
-    'data.summary': () => store.dataSummary(),
+    'data.summary': () => {
+      const summary = store.dataSummary();
+      const waiting = panels.drafts().reduce((sum, d) => sum + d.text.length, 0);
+      return { ...summary, threads: { ...summary.threads, bytes: summary.threads.bytes + waiting } };
+    },
     'data.delete': async ({ target, weekStart }) => {
       if (target === 'threads') {
         await firstRuns.settled();
         await workspace.deleteAllThreads();
         // 会話が1つも無くても、新しい会話の欄の書きかけが残っていることがある（D-70①）
         store.deleteDrafts();
+        panels.forgetDrafts();
         // 書いた目的と依頼も会話の中身なので、一緒に消す（D-69⑥）
         firstRuns.forget();
         previews.clear();
@@ -394,6 +399,10 @@ export function createHandlers(deps: {
     'panel.set': ({ service, ...change }) => ({ panel: panels.set(service, change) }),
     'panel.start': async ({ service, topic }) => ({ thread: await panels.start(service, topic) }),
     'panel.leave': ({ service }) => ({ panel: panels.leave(service) }),
+    'panel.keepDraft': ({ service, text }) => {
+      panels.keepDraft(service, text);
+      return { ok: true };
+    },
     'panel.draftSaved': ({ service }) => {
       panels.draftSaved(service);
       return { ok: true };
@@ -435,7 +444,7 @@ export function createHandlers(deps: {
     },
     'thread.reuse': ({ threadId }) => workspace.reuse(threadId),
     'thread.setClosed': ({ threadId, closed }) => ({ thread: workspace.setClosed(threadId, closed) }),
-    'draft.list': () => ({ items: store.listDrafts() }),
+    'draft.list': () => ({ items: store.listDrafts(), panels: panels.drafts() }),
     'draft.save': ({ projectId, threadId, text }) => {
       store.getProject(projectId);
       if (threadId && store.getThread(threadId).projectId !== projectId) throw new AppError('ERR-006');

@@ -39,6 +39,7 @@ import {
   type SkinOption,
   type CompareRun,
   type Draft,
+  type PanelDraft,
   type WeeklyReview,
   type KeptSkillDraft,
   type WorkSet,
@@ -295,6 +296,8 @@ export const METHODS = {
   'panel.start': write<{ thread: Thread }>()(s.object({ service: s.oneOf(PANEL_SERVICES), topic: s.optional(s.oneOf(PANEL_TOPICS)) })),
   /** 次に送ったとき新しい会話にする（いまの会話は一覧に残る） */
   'panel.leave': write<{ panel: PanelInfo }>()(s.object({ service: s.oneOf(PANEL_SERVICES) })),
+  /** 一度も話していない窓の書きかけを残す（D-70①）。話し始めたあとは draft.save。空にすると消える */
+  'panel.keepDraft': write<{ ok: true }>()(s.object({ service: s.oneOf(PANEL_SERVICES), text: s.string({ max: 20000, blank: true }) })),
   /** 右の画面で本人が下書きを直して残した（橋渡しの版2の draftSaved）。次の依頼で AI に読み直させる */
   'panel.draftSaved': write<{ ok: true }>()(s.object({ service: s.oneOf(PANEL_SERVICES), draftId: s.ulid(), version: s.int({ min: 1 }) })),
   /** 右の画面がいま出しているもの（橋渡しの版3の tellScreen、D-74）。AI は動かさず、次の依頼と read_screen で使う。残さない */
@@ -456,7 +459,7 @@ export const METHODS = {
   /** API-THR-10。本人が「この仕事は終わり」にする・取り消す（D-70⑥） */
   'thread.setClosed': write<{ thread: Thread }>()(s.object({ threadId, closed: s.bool() })),
   /** API-DRF-01。送る前の文（DM-25、D-70①） */
-  'draft.list': read<{ items: Draft[] }>()(s.object({})),
+  'draft.list': read<{ items: Draft[]; panels: PanelDraft[] }>()(s.object({})),
   /** API-DRF-02。threadId を省くと、そのプロジェクトの新しい会話の欄。空にすると消える */
   'draft.save': write<{ ok: true }>()(s.object({ projectId, threadId: s.optional(threadId), text: s.string({ max: 20000, blank: true }) })),
   /** API-THR-03 */

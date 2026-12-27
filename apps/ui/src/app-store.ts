@@ -1,6 +1,6 @@
 /** 画面の状態を持つ唯一の場所。部品はここを直接さわらず、AppShell から入力として受け取る。 */
 import { SERVICE_DEFINITIONS, type EntrySource, type ServiceId } from '#contracts/desktop-link';
-import type { ReflectionAnswer, ReflectionPrompt, ConsentStatus, SentRecord, WorkSetLink, WorkSetList, KeptSkillDraft, SkillDraft, UsageEstimate, WeeklyReview, AccountState, GrantsState, ServiceLinksState, ServiceSnapshot, Entry, UsageMode, AiConnection, Approval, CompareMode, CompareRun, FileChange, GitStatus, InstalledSkill, ModelList, Preset, Project, ProviderId, PushEvent, OperatorState, Settings, SkillOffersState, SkillPreview, SkinOption, Thread, ThreadEvent, ThreadTodayCard, TodayCard, TodayKind, TodayPlan, UpdateInfo } from '#contracts/dto';
+import type { PanelService, ReflectionAnswer, ReflectionPrompt, ConsentStatus, SentRecord, WorkSetLink, WorkSetList, KeptSkillDraft, SkillDraft, UsageEstimate, WeeklyReview, AccountState, GrantsState, ServiceLinksState, ServiceSnapshot, Entry, UsageMode, AiConnection, Approval, CompareMode, CompareRun, FileChange, GitStatus, InstalledSkill, ModelList, Preset, Project, ProviderId, PushEvent, OperatorState, Settings, SkillOffersState, SkillPreview, SkinOption, Thread, ThreadEvent, ThreadTodayCard, TodayCard, TodayKind, TodayPlan, UpdateInfo } from '#contracts/dto';
 import { todayCardKey, USAGE_MODES } from '#contracts/dto';
 import { AppError, ERRORS } from '#contracts/errors';
 import type { DataSummary, DataTarget, ParamsOf, ProjectListItem, ResultOf, Rules } from '#contracts/methods';
@@ -135,6 +135,12 @@ export interface Changes {
 export function draftKey(projectId: string, threadId: string | null): string {
   return threadId ? `t:${threadId}` : `p:${projectId}`;
 }
+/** 横の窓で、まだ一度も話していないうちの書きかけの鍵 */
+function panelDraftKey(service: PanelService): string {
+  return `w:${service}`;
+}
+/** 書きかけを残す先 */
+type DraftPlace = { projectId: string; threadId: string | null } | { service: PanelService };
 /** 1つの依頼の長さの上限（API-THR-02 と同じ） */
 const DRAFT_MAX = 20_000;
 /** 書きかけを残すまで待つ時間 */
@@ -271,7 +277,7 @@ export class AppStore {
     connection: 'connecting', launch: { phase1b: false, services: [], origins: {}, phase2: false, entry: 'unknown' }, account: { state: null, grants: null, links: null, services: {}, signingIn: false, codes: {}, unreachable: {} }, loaded: false, ais: [], presets: [], settings: null, models: {}, projects: [], selection: null, events: [], approvals: [], git: null, changes: NO_CHANGES, skills: [], skillOffers: { offers: [], checkedAt: null }, operator: null, skins: [], withdrawnSkin: null, today: { plan: null, stamped: false }, compare: null, appVersion: '', update: null, notice: '', gitTrust: null, usage: null, drafts: {}, reuse: null, firstRun: null, signinOpened: null, panel: null,
   };
 
-  readonly panel = new PanelStore({ rpc: () => this.#rpc, set: (panel) => this.#set({ panel }), follow: () => this.#follow(), busy: () => !!this.#state.panel?.sending || ACTIVE.has(this.thread(this.panel.threadId)?.status ?? 'idle'), typing: () => this.panelDraft.trim() !== '' });
+  readonly panel = new PanelStore({ rpc: () => this.#rpc, set: (panel) => this.#setPanel(panel), follow: () => this.#follow(), busy: () => !!this.#state.panel?.sending || ACTIVE.has(this.thread(this.panel.threadId)?.status ?? 'idle'), typing: () => this.panelDraft.trim() !== '' });
   #onNews: (news: PanelNews) => void = () => {};
   /** 横の窓の AI がしたことを、右の画面に伝える先（殻の tellService） */
   usePanelNews(tell: (news: PanelNews) => void): void {
@@ -293,25 +299,32 @@ export class AppStore {
     const kept = this.panelDraft;
     const threadId = await this.panel.thread();
     const projectId = this.#state.panel!.info!.projectId!;
-    if (kept.trim() === text.trim()) this.writeDraft(projectId, threadId, text);
-    this.#firstText = '';
+    if (kept.trim() === text.trim() && !this.draft(projectId, threadId)) this.writeDraft(projectId, threadId, text);
     await this.panel.beforeSend();
     await this.#rpc.call('thread.send', { threadId, text });
     // 送っている間に書き足した文は残す
     if (this.draft(projectId, threadId) === text) this.clearDraft(projectId, threadId);
     this.clearDraft(projectId, null);
   }
-  /** 一度も話していないうちの書きかけ。しまうプロジェクトがまだ無いので、画面だけで持つ */
-  #firstText = '';
+  /** 一度も話していないうちは、しまうプロジェクトがまだ無いので、サービスごとの欄に持つ */
   get panelDraft(): string {
-    const info = this.#state.panel?.info;
-    return info?.projectId ? this.draft(info.projectId, info.threadId) : this.#firstText;
+    const { service, info } = this.#state.panel ?? {};
+    if (info?.projectId) return this.draft(info.projectId, info.threadId);
+    return (service && this.#state.drafts[panelDraftKey(service)]) || '';
   }
   writePanelDraft(text: string): void {
-    const info = this.#state.panel?.info;
-    if (info?.projectId) return this.writeDraft(info.projectId, info.threadId, text);
-    this.#firstText = text;
-    this.#set({});
+    const { service, info } = this.#state.panel ?? {};
+    if (info?.projectId) this.writeDraft(info.projectId, info.threadId, text);
+    else if (service) this.#keep(panelDraftKey(service), { service }, text);
+  }
+  #setPanel(panel: PanelView): void {
+    this.#set({ panel });
+    // 話し始めてプロジェクトができたら、それまでの書きかけを窓の会話の欄に移す
+    const { service, info } = panel;
+    const waiting = this.#state.drafts[panelDraftKey(service)];
+    if (!waiting || !info?.projectId) return;
+    this.addDraft(info.projectId, info.threadId, waiting);
+    if (this.draft(info.projectId, info.threadId).includes(waiting)) this.#keep(panelDraftKey(service), { service }, '');
   }
   /** 窓を見ている間に届いた返事は、読んだことにする */
   #readPanel(thread: Thread): void {
@@ -399,9 +412,9 @@ export class AppStore {
       cursor = page.nextCursor;
     } while (cursor);
     const { run: firstRun } = await this.#rpc.call('firstRun.get', {});
-    const { items: kept } = await this.#rpc.call('draft.list', {});
+    const { items: kept, panels } = await this.#rpc.call('draft.list', {});
     // まだ残せていない書きかけは、手元のほうが新しい
-    const drafts = Object.fromEntries(kept.map((d) => [draftKey(d.projectId, d.threadId), d.text]));
+    const drafts = Object.fromEntries([...kept.map((d) => [draftKey(d.projectId, d.threadId), d.text]), ...panels.map((d) => [panelDraftKey(d.service), d.text])]) as Record<string, string>;
     for (const key of this.#unsaved.keys()) drafts[key] = this.#state.drafts[key] ?? '';
     this.#set({ projects, firstRun, drafts, loaded: true });
     void this.keepDrafts();
@@ -786,16 +799,18 @@ export class AppStore {
 
   // ── 送る前の文（DM-25、D-70①）
   /** まだ残せていない書きかけの、残す先 */
-  readonly #unsaved = new Map<string, { projectId: string; threadId: string | null }>();
+  readonly #unsaved = new Map<string, DraftPlace>();
   #draftTimer: ReturnType<typeof setTimeout> | undefined;
   #draftSaving: Promise<void> = Promise.resolve();
   draft(projectId: string, threadId: string | null): string {
     return this.#state.drafts[draftKey(projectId, threadId)] ?? '';
   }
   writeDraft(projectId: string, threadId: string | null, text: string): void {
-    const key = draftKey(projectId, threadId);
+    this.#keep(draftKey(projectId, threadId), { projectId, threadId }, text);
+  }
+  #keep(key: string, place: DraftPlace, text: string): void {
     this.#set({ drafts: { ...this.#state.drafts, [key]: text } });
-    this.#unsaved.set(key, { projectId, threadId });
+    this.#unsaved.set(key, place);
     clearTimeout(this.#draftTimer);
     this.#draftTimer = setTimeout(() => void this.keepDrafts(), DRAFT_MS);
   }
@@ -823,10 +838,11 @@ export class AppStore {
     clearTimeout(this.#draftTimer);
     return (this.#draftSaving = this.#draftSaving.then(async () => {
       if (this.#state.connection !== 'ready') return;
-      for (const [key, { projectId, threadId }] of [...this.#unsaved]) {
+      for (const [key, place] of [...this.#unsaved]) {
         const text = this.#state.drafts[key] ?? '';
         try {
-          await this.#rpc.call('draft.save', { projectId, ...(threadId && { threadId }), text });
+          if ('service' in place) await this.#rpc.call('panel.keepDraft', { service: place.service, text });
+          else await this.#rpc.call('draft.save', { projectId: place.projectId, ...(place.threadId && { threadId: place.threadId }), text });
         } catch (error) {
           // つながらない・返事が無いときは、次に残し直す。消した会話など、残せないものはあきらめる
           if (['ERR-010', 'ERR-013'].includes(AppError.from(error).code)) continue;

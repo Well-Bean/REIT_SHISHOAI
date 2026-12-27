@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ElectronApplication, Page } from 'playwright-core';
-import { launch } from '../support/electron.ts';
+import { launch, logout } from '../support/electron.ts';
+import { FakeAccount } from '../support/fake-account.ts';
+import { FakePartner } from '../support/fake-partner.ts';
 import { seed } from '../support/seed.ts';
 
 const WAYS: Record<string, (app: ElectronApplication) => Promise<unknown>> = {
@@ -62,3 +64,63 @@ for (const [name, leave] of Object.entries(WAYS)) {
     });
   }
 }
+
+/** 会話もしまうプロジェクトもまだ無いときの書きかけ。送ると、始まった会話の欄に移ってから消える */
+test('横の窓で一度も話さずに閉じても、書いた文が残る。送ったら残らない', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'shishoai-e2e-'));
+  seed(root, { threads: 1, events: 2 });
+  const auth = await FakeAccount.start(t);
+  const sodateai = await FakePartner.start(t, 'sodateai', { started: true, accepts: (token) => auth.appKey(token, 'sodateai'), pages: { '/': '<h1>右</h1>', '/start': '<h1>右</h1>' } });
+  const apps: ElectronApplication[] = [];
+  t.after(async () => {
+    for (const app of apps) await app.close().catch(() => {});
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  const open = async () => {
+    const one = await launch(['.'], {
+      SHISHOAI_DATA_DIR: join(root, 'data'),
+      SHISHOAI_HOME: join(root, 'home'),
+      SHISHOAI_FAKE_AI: '1',
+      SHISHOAI_OPEN_SERVICES: 'sodateai',
+      SHISHOAI_ENTRY: 'shishoai',
+      SHISHOAI_ACCOUNT_URL: auth.origin,
+      SHISHOAI_SODATEAI_URL: sodateai.origin,
+    });
+    apps.push(one.app);
+    await one.page.getByRole('button', { name: 'SODATEAI', exact: true }).click();
+    return { ...one, box: one.page.locator('app-side-panel').getByRole('textbox') };
+  };
+  const quit = async (app: ElectronApplication) => {
+    const closed = new Promise<void>((resolve) => void app.on('close', () => resolve()));
+    await WAYS['アプリの終了']!(app).catch(() => {});
+    await closed;
+  };
+
+  const first = await open();
+  await first.app.evaluate(({ shell }) => {
+    shell.openExternal = async (url: string) => void ((globalThis as { opened?: string }).opened = url);
+  });
+  await first.page.getByRole('button', { name: 'AI と一緒に', exact: true }).click();
+  await first.page.locator('app-side-panel').getByRole('button', { name: 'SODATEAI にログイン' }).click();
+  let url: string | undefined;
+  for (let i = 0; !url && i < 100; i++) {
+    url = await first.app.evaluate(() => (globalThis as { opened?: string }).opened);
+    if (!url) await first.page.waitForTimeout(100);
+  }
+  assert.equal(await auth.browse(url!), 200);
+  await first.box.fill('見積の案内文');
+  await quit(first.app);
+
+  const second = await open();
+  await second.box.waitFor();
+  assert.equal(await second.box.inputValue(), '見積の案内文');
+  await second.page.locator('app-side-panel').getByRole('button', { name: '送る', exact: true }).click();
+  await second.page.locator('app-side-panel').getByText(/を受け取りました。これはテスト用の返事です/).waitFor();
+  await quit(second.app);
+
+  const third = await open();
+  await third.box.waitFor();
+  assert.equal(await third.box.inputValue(), '');
+  assert.deepEqual([...second.errors, ...third.errors], []);
+  await logout(third.page);
+});
