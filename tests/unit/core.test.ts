@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, parse } from 'node:path';
 import { test } from 'node:test';
@@ -114,7 +114,8 @@ test('許可の判定：言葉の一覧に無い消し方・送り方・取り�
 });
 
 test('許可の判定：作業フォルダの外の道具は聞き、覚えた置き場だけ続けて使う。鍵の置き場と読むだけでは断る（D-79）', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'shishoai-tools-'));
+  // Windows の短い名前（RUNNER~1）の場所は、別名で読み切れないので聞く側に倒れる。ふつうの名前にそろえて確かめる
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'shishoai-tools-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const [workPath, kit, other] = [join(root, 'work'), join(root, 'kit', 'scripts'), join(root, 'other', 'x')];
   for (const dir of [workPath, kit, other]) mkdirSync(dir, { recursive: true });
@@ -142,6 +143,7 @@ test('許可の判定：作業フォルダの外の道具は聞き、覚えた�
   assert.equal(judge(command(app), thread([])), 'ask');
   assert.equal(judge(command(app), thread([kit])), 'allow');
   assert.equal(judge(command(`${app}; rm x`), thread([kit])), 'ask');
+  assert.equal(judge(command(`python '${at(kit, 'ENV~1.PY')}'`), thread([kit])), 'ask');
   // 読み切れない形・ほかの場所も使う形・危険な言葉があるものは、覚えていても聞く
   for (const c of [
     `${run}; rm -rf x`, `${run} && npm test`, `${run} > out.txt`, `${run}\nwhoami`, `python '${at(kit, 'env.py')}' $(whoami)`, `python '${at(kit, 'env.py')}' “x”`,
