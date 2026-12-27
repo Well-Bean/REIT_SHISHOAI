@@ -413,3 +413,29 @@ test('SEC-061 AI のほうから始まる依頼は、1時間の上限で止ま�
   await say(thread.id, '続けたい');
   assert.equal(script.texts.length, TALKS_PER_HOUR + 1);
 });
+
+test('AT-096 一度も話していない窓の書きかけは、プロジェクトを作らずに残る。「会話を消す」で消え、ログに出ない', async (t) => {
+  const { h } = await start(t);
+  const text = '山田商店様への値引きのお願い\n二行目';
+  const kept = async () => (await h.client.call('draft.list', {})).panels;
+  assert.deepEqual(await kept(), []);
+  await h.client.call('panel.keepDraft', { service, text: '途中' });
+  await h.client.call('panel.keepDraft', { service, text });
+  await h.restart();
+  assert.deepEqual(await kept(), [{ service, text }]);
+  assert.deepEqual((await h.client.call('project.list', {})).items, [], '書いただけでプロジェクトを増やさない');
+  assert.equal((await h.client.call('panel.get', { service })).panel.projectId, null);
+  assert.ok((await h.client.call('data.summary', {})).threads.bytes > 0, '設定から消せるように、大きさに入れる');
+
+  await h.client.call('data.delete', { target: 'settings' });
+  assert.equal((await kept()).length, 1, '設定の初期化では消さない');
+  await h.client.call('data.delete', { target: 'threads' });
+  assert.deepEqual(await kept(), []);
+  assert.equal((await h.client.call('data.summary', {})).threads.bytes, 0);
+
+  await h.client.call('panel.keepDraft', { service, text });
+  await h.client.call('panel.keepDraft', { service, text: '' });
+  assert.deepEqual(await kept(), []);
+  await assert.rejects(h.client.call('panel.keepDraft', { service: 'tsugimo' as never, text }), { code: 'ERR-002' });
+  assert.ok(!h.logs.join('\n').includes('山田商店'));
+});

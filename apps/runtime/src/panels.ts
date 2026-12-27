@@ -3,9 +3,9 @@
  * 窓の覚え（開け閉め・幅・AI とモデル・いまの会話）と、窓の会話にだけ渡す道具・添える決まりを持つ。
  * 会話そのものは普段の会話と同じ（Workspace・Orchestrator）。どのサービスに出すかは、サービスの定義（sidePanel）だけで決まる。
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PANEL_NOTE, PANEL_WIDTH, PROVIDERS, type PanelTalk, type EffortChoice, type NewEvent, type PanelInfo, type PanelService, type PanelState, type PanelTopic, type ProviderId, type Thread } from '#contracts/dto';
+import { PANEL_NOTE, PANEL_SERVICES, PANEL_WIDTH, PROVIDERS, type PanelTalk, type EffortChoice, type NewEvent, type PanelDraft, type PanelInfo, type PanelService, type PanelState, type PanelTopic, type ProviderId, type Thread } from '#contracts/dto';
 import type { ServiceRegistry } from '#contracts/desktop-link';
 import type { PanelSight } from '#contracts/panel-sight';
 import { RequestGate } from '#contracts/request-gate';
@@ -147,6 +147,33 @@ export class Panels {
     const row = { ...this.#row(service), threadId: null };
     this.#deps.store.savePanel(service, row);
     return this.#view(service, row);
+  }
+
+  /** 一度も話していない窓の書きかけ（D-70①）。閉じているサービスの分も出す */
+  drafts(): PanelDraft[] {
+    return PANEL_SERVICES.flatMap((service) => {
+      try {
+        const text: unknown = JSON.parse(readFileSync(this.#draftFile(service), 'utf8')).text;
+        return typeof text === 'string' && text ? [{ service, text }] : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+  /** 空なら消す */
+  keepDraft(service: PanelService, text: string): void {
+    this.#require(service);
+    const file = this.#draftFile(service);
+    if (!text) return rmSync(file, { force: true });
+    mkdirSync(this.#deps.home, { recursive: true });
+    writeFileSync(file, JSON.stringify({ text }), { mode: 0o600 });
+  }
+  forgetDrafts(): void {
+    for (const service of PANEL_SERVICES) rmSync(this.#draftFile(service), { force: true });
+  }
+  /** プロジェクトができるまでの置き場。AI に見せるフォルダの外に置く */
+  #draftFile(service: PanelService): string {
+    return join(this.#deps.home, `${service}-draft.json`);
   }
 
   /** 右の画面で本人が下書きを直して残した。AI は動かさず、次の依頼で読み直させる（FR-62） */

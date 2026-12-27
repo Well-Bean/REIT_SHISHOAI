@@ -111,6 +111,12 @@ export interface Draft {
   text: string;
 }
 
+/** 横の窓で、まだ一度も話していないうちの書きかけ。しまうプロジェクトが無いので、サービスごとに1つ持つ */
+export interface PanelDraft {
+  service: PanelService;
+  text: string;
+}
+
 export interface FileDiff {
   path: string;
   change: 'create' | 'update' | 'delete';
