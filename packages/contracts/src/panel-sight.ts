@@ -30,10 +30,14 @@ export const PANEL_SIGHT = s.object({
 });
 export type PanelSight = Infer<typeof PANEL_SIGHT>;
 
-export function sightOf(value: unknown): PanelSight | null {
+/** 形を確かめて写す。watched が false（本人がその画面を見ていない）なら、AI を始める合図だけを外す（SEC-061） */
+export function sightOf(value: unknown, watched = true): PanelSight | null {
   const issues: Parameters<typeof PANEL_SIGHT.parse>[2] = [];
   const sight = PANEL_SIGHT.parse(value, '', issues);
-  return issues.length === 0 && sight && (sight.cue === undefined) === (sight.n === undefined) ? sight : null;
+  if (issues.length > 0 || !sight || (sight.cue === undefined) !== (sight.n === undefined)) return null;
+  if (watched) return sight;
+  const { cue: _cue, n: _n, ...seen } = sight;
+  return seen;
 }
 
 /** 名前の分かっている画面と、その中の段階。言い方は、窓では文言の一覧（panel.place.*）、AI には panel-tools.ts が持つ */

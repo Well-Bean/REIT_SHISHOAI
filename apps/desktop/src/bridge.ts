@@ -91,6 +91,8 @@ export interface ShishoaiBridge {
   onWorkspaceRequest(listener: (request: WorkspaceRequest) => void): () => void;
   /** 横の窓の AI がしたこと（開く画面・書いた下書きの版）を、サービスの画面に知らせる（FR-62）。渡せなければ false */
   tellService(service: ServiceId, news: WorkspaceNews): Promise<boolean>;
+  /** 窓を閉じる・アプリを終える前に、書きかけを残させる。殻は keep が終わるのを少しだけ待ってから閉じる。戻り値で聞くのをやめる */
+  onLeaving(keep: () => Promise<void>): () => void;
 }
 /** AI の公式のページ：入れ方・料金と申し込み */
 export type GuidePage = 'install' | 'plans';
@@ -123,4 +125,6 @@ export const CHANNEL = {
   serviceFailed: 'shishoai:service-failed',
   workspaceRequest: 'shishoai:workspace-request',
   tellService: 'shishoai:tell-service',
+  leaving: 'shishoai:leaving',
+  left: 'shishoai:left',
 } as const;

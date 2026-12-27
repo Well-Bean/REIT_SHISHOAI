@@ -14,12 +14,15 @@ import { FakePartner } from '../support/fake-partner.ts';
 /** 速さとコマの数字で合否を決めるか。GPU の無い仮想の画面（CI・Linux の作業環境）では数字を残すだけにし、実機（Windows・Mac）で判定する */
 const JUDGE_SPEED = !process.env['CI'] && process.platform !== 'linux';
 
-/** 窓の上に出しているサービスの画面のオリジン */
+/** 窓の上に出しているサービスの画面のオリジン。読み込みが始まる前の画面は、場所がまだ無いので空の文 */
 async function shownServices(app: ElectronApplication): Promise<string[]> {
   return app.evaluate(({ BaseWindow }) =>
     BaseWindow.getAllWindows()[0]!
       .contentView.children.filter((child) => child.getVisible())
-      .map((child) => new URL((child as unknown as { webContents: { getURL(): string } }).webContents.getURL()).origin),
+      .map((child) => {
+        const url = (child as unknown as { webContents: { getURL(): string } }).webContents.getURL();
+        return URL.canParse(url) ? new URL(url).origin : '';
+      }),
   );
 }
 async function waitFor(check: () => Promise<boolean>, what: string): Promise<void> {

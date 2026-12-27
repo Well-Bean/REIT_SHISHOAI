@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SERVICE_DEFINITIONS } from '#contracts/desktop-link';
-import { draftChangeOf, isRequestId, newsOf, RequestGate, topicOf } from '../../apps/desktop/src/workspace-bridge.ts';
+import { sightOf } from '#contracts/panel-sight';
+import { RequestGate } from '#contracts/request-gate';
+import { draftChangeOf, isRequestId, newsOf, topicOf } from '../../apps/desktop/src/workspace-bridge.ts';
 
 test('依頼の ID は ULID の形だけを受ける', () => {
   assert.equal(isRequestId('01KCX5G7Z8Q9R0S1T2V3W4X5Y6'), true);
@@ -31,6 +33,13 @@ test('同じ依頼は1回だけ（時間が経っても）、続けての依頼�
   assert.equal(gate.admit('sodateai:D', 6_000), false, '1時間に3件まで');
   assert.equal(gate.admit('sodateai:D', 3_600_000), true, '1時間たてば受ける');
   assert.equal(gate.admit('sodateai:A', 99 * 3_600_000), false, '同じ依頼は忘れない');
+});
+
+test('AI を始める合図は、本人がその画面を見ているときだけ通す。見えているものの知らせは残す（SEC-061）', () => {
+  const sight = { screen: 'SC-05', filled: [], cue: 'another', n: 1 };
+  assert.deepEqual(sightOf(sight), sight);
+  assert.deepEqual(sightOf(sight, false), { screen: 'SC-05', filled: [] });
+  assert.equal(sightOf({ ...sight, cue: '本人の文' }, false), null, '形の違うものは、見ていなくても断る');
 });
 
 test('橋渡しは SODATEAI の画面だけに渡す（TSUGIMO は使う用意ができるまで渡さない）', () => {

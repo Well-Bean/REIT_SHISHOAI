@@ -52,6 +52,7 @@ shell.model = {
   onServiceFailed: (listener) => bridge.onServiceFailed(listener),
   onServiceOpen: (listener) => bridge.onServiceOpen(listener),
   onWorkspaceRequest: (listener) => bridge.onWorkspaceRequest(listener),
+  onLeaving: (keep) => bridge.onLeaving(keep),
   tellService: (service, news) => bridge.tellService(service, news),
 };
 document.body.append(shell);

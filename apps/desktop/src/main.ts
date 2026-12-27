@@ -6,6 +6,7 @@ import { ENTRIES, type Entry, type ProviderId } from '#contracts/dto';
 import { APP_ORIGIN } from '#contracts/methods';
 import { ACCOUNT, SERVICE_IDS, ServiceRegistry, type ServiceId } from '#contracts/desktop-link';
 import { sightOf } from '#contracts/panel-sight';
+import { RequestGate } from '#contracts/request-gate';
 import { ENDPOINTS } from '#contracts/service';
 import { registerAppScheme, serveApp } from './app-protocol.ts';
 import { readEntryMark } from './entry-mark.ts';
@@ -13,7 +14,7 @@ import { readOpenPhase2, readOpenServices } from '#runtime/open-services';
 import { CHANNEL, COPY_MAX, NOTICE_MAX, type GuidePage } from './bridge.ts';
 import { RuntimeHost } from './runtime-host.ts';
 import { checkBounds, ServiceViews } from './service-views.ts';
-import { draftChangeOf, isRequestId, newsOf, RequestGate, topicOf, WORKSPACE_CHANNEL, type WorkspaceRequest } from './workspace-bridge.ts';
+import { draftChangeOf, isRequestId, newsOf, topicOf, WORKSPACE_CHANNEL, type WorkspaceRequest } from './workspace-bridge.ts';
 
 /** 開いてよい公式のページ。画面から URL は受け取らない */
 const GUIDES: Record<ProviderId, Record<GuidePage, string>> = {
@@ -30,6 +31,13 @@ let services: ServiceViews | null = null;
 const requestGate = new RequestGate();
 /** 「AI とつなぐ」を開く頼みも、続けては受けない（画面を何度も切り替えさせない） */
 const linkGate = new RequestGate(5_000, 30, 0);
+/** 閉じる前に書きかけを残させるのを待つ長さ。画面が固まっていても、閉じられるようにする */
+const KEEP_TIMEOUT_MS = 1500;
+/** 画面が書きかけを残し終えた */
+let kept: () => void = () => {};
+/** 終える用意の途中（書きかけを残し、Runtime を止める）。もう一度終了を押されても、途中では終えない */
+let leaving: Promise<void> | null = null;
+let left = false;
 /** 窓ができる前に届いたログインの戻り（約束1） */
 let pendingCallback: string | null = null;
 
@@ -103,13 +111,35 @@ else {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (event) => {
-    if (!runtime) return;
+    if (left || (!runtime && !leaving)) return;
     event.preventDefault();
-    const closing = runtime;
-    runtime = null;
-    void closing.stop().finally(() => app.quit());
+    leaving ??= leave().finally(() => {
+      left = true;
+      app.quit();
+    });
   });
   void app.whenReady().then(start);
+}
+
+/** 書きかけを残すのは Runtime なので、画面が残し終えてから止める（D-70①） */
+async function leave(): Promise<void> {
+  await keepWriting();
+  const closing = runtime;
+  runtime = null;
+  await closing?.stop();
+}
+/** 画面に書きかけを残させ、終わるのを待つ */
+async function keepWriting(): Promise<void> {
+  const contents = window?.webContents;
+  if (!contents || contents.isDestroyed() || contents.isCrashed()) return;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, KEEP_TIMEOUT_MS);
+    kept = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    contents.send(CHANNEL.leaving);
+  });
 }
 
 /** 移した先のドライブが無いなど、ドキュメントの場所が取れない PC でも起動は止めない（Runtime がホームの下を使う） */
@@ -221,6 +251,7 @@ function start(): void {
     notice.show();
     return true;
   });
+  handle(CHANNEL.left, () => kept());
   handle(CHANNEL.watching, () => !!window && window.isVisible() && !window.isMinimized() && window.isFocused());
   // サービスの作業空間（FR-14、D-51⑤）。どのサービスかと場所だけを受け取り、開く場所は殻が決める
   handle(CHANNEL.showService, (arg) => {
@@ -277,11 +308,11 @@ function start(): void {
     },
     false,
   );
-  // 見えているものの知らせも、何かを始めることは無いので、窓を離れた拍子の分も受ける
+  // 見えているものの知らせは、窓を離れた拍子の分も受ける。AI を始める合図（cue）は、本人がその画面を見ているときだけ通す（SEC-061）
   handleService(
     WORKSPACE_CHANNEL.screen,
-    (service, raw) => {
-      const sight = sightOf(raw);
+    (service, raw, watched) => {
+      const sight = sightOf(raw, watched);
       return sight !== null && registry.get(service).sidePanel && tellWorkspace({ kind: 'screen', service, sight });
     },
     false,
@@ -312,13 +343,14 @@ function handle(channel: string, run: (arg: unknown) => unknown): void {
 
 /**
  * 作業空間の画面（サービスの Web）からの呼び出しを受ける。橋渡しを渡したサービスの画面の一番上の枠で、
- * そのサービスのオリジンを出しているときだけ受け、どのサービスかは殻が決める（画面の言うサービス名は使わない）
+ * そのサービスのオリジンを出しているときだけ受け、どのサービスかは殻が決める（画面の言うサービス名は使わない）。
+ * run の watched は、本人がその画面を見ているか（前に出ていて、窓がフォーカスされている）
  */
-function handleService(channel: string, run: (service: ServiceId, arg: unknown) => boolean, watched = true): void {
+function handleService(channel: string, run: (service: ServiceId, arg: unknown, watched: boolean) => boolean, watched = true): void {
   ipcMain.handle(channel, (event: IpcMainInvokeEvent, arg: unknown) => {
     const service = services?.bridgeOf(event.senderFrame, watched) ?? null;
     if (!service || !isOpen(service)) throw new Error('forbidden');
-    return run(service, arg);
+    return run(service, arg, services?.bridgeOf(event.senderFrame) === service);
   });
 }
 
@@ -348,6 +380,18 @@ function openWindow(): void {
     },
   });
   window.once('ready-to-show', () => window?.show());
+  let ready = false;
+  window.on('close', (event) => {
+    if (left || ready) return;
+    event.preventDefault();
+    // 終了の途中なら、残し終えたあとの終了がこの窓も閉じる
+    if (leaving) return;
+    const closing = window;
+    void keepWriting().then(() => {
+      ready = true;
+      closing?.close();
+    });
+  });
   window.on('closed', () => {
     window = null;
     services = null;

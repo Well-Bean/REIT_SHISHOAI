@@ -115,10 +115,10 @@ export class FirstRunScreen extends UiScreen<FirstRunModel> {
     super.connected();
     // 画面を離れるとき・窓を閉じるときは、待たずに残す
     const leave = () => void this.#keepNow();
-    window.addEventListener('pagehide', leave);
+    const forget = this.model.store?.keepOnLeave(() => this.#keepNow());
     this.root.addEventListener('focusout', leave);
     this.addCleanup(() => {
-      window.removeEventListener('pagehide', leave);
+      forget?.();
       leave();
     });
   }

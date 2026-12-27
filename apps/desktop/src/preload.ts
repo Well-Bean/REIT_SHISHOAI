@@ -70,5 +70,10 @@ const bridge: ShishoaiBridge = {
     ipcRenderer.on(CHANNEL.workspaceRequest, receive);
     return () => void ipcRenderer.removeListener(CHANNEL.workspaceRequest, receive);
   },
+  onLeaving: (keep) => {
+    const receive = () => void keep().catch(() => {}).then(() => ipcRenderer.invoke(CHANNEL.left));
+    ipcRenderer.on(CHANNEL.leaving, receive);
+    return () => void ipcRenderer.removeListener(CHANNEL.leaving, receive);
+  },
 };
 contextBridge.exposeInMainWorld('shishoai', bridge);

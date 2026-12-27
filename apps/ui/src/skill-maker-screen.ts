@@ -57,6 +57,15 @@ export class SkillMakerScreen extends UiScreen<SkillMakerModel> {
   protected defaults(): SkillMakerModel {
     return { state: null, store: null };
   }
+  protected override connected(): void {
+    super.connected();
+    const forget = this.model.store?.keepOnLeave(async () => {
+      if (this.#keepTimer === undefined || !this.#draft.value) return;
+      clearTimeout(this.#keepTimer);
+      await this.#keep(this.#draft.value.text);
+    });
+    if (forget) this.addCleanup(forget);
+  }
   protected override updated(): void {
     if (this.model.store && !this.#loaded) {
       this.#loaded = true;
@@ -260,6 +269,7 @@ export class SkillMakerScreen extends UiScreen<SkillMakerModel> {
     this.#keepTimer = setTimeout(() => void this.#keep(text), 300);
   }
   async #keep(text: string): Promise<void> {
+    this.#keepTimer = undefined;
     if (!text.trim()) {
       this.#draft.value = { ...this.#draft.value!, text, problems: ['no_frontmatter'], warnings: [] };
       return;
