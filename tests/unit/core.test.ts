@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, parse } from 'node:path';
 import { test } from 'node:test';
 import { ERRORS, rpcCode, type ErrorCode } from '#contracts/errors';
 import { s, type FieldIssue } from '#contracts/schema';
@@ -11,7 +11,8 @@ import { isUlid, randomId, ulid } from '#core/ulid';
 import { readText } from '#runtime/http';
 import { Database } from '#runtime/database';
 import { isInside } from '#runtime/paths';
-import { canRemember, judge, riskOf } from '#runtime/permission';
+import { canRemember, judge, outsideOf, riskOf } from '#runtime/permission';
+import { placeOf } from '#runtime/tool-places';
 import { PRESETS } from '#runtime/presets';
 import { rulesForPrompt } from '#runtime/rules';
 import { Store } from '#runtime/store';
@@ -110,6 +111,65 @@ test('許可の判定：言葉の一覧に無い消し方・送り方・取り�
   assert.equal(judge({ kind: 'network', detail: { cwd: workPath, host: 'example.com' } }, remembered), 'ask');
   assert.equal(judge({ kind: 'file_change', detail: { cwd: workPath, files: [{ path: 'src/a.ts', change: 'update', lines: [] }] } }, remembered), 'allow');
   assert.ok(canRemember('file_change') && !canRemember('command') && !canRemember('network'));
+});
+
+test('許可の判定：作業フォルダの外の道具は聞き、覚えた置き場だけ続けて使う。鍵の置き場と読むだけでは断る（D-79）', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'shishoai-tools-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [workPath, kit, other] = [join(root, 'work'), join(root, 'kit', 'scripts'), join(root, 'other', 'x')];
+  for (const dir of [workPath, kit, other]) mkdirSync(dir, { recursive: true });
+  for (const file of [join(kit, 'env.py'), join(kit, 'tool.exe'), join(other, 'a.py'), join(workPath, 'build.py')]) writeFileSync(file, '');
+  // シェルに書くときは、どの OS でも「/」の形にする
+  const at = (...parts: string[]) => join(...parts).replaceAll('\\', '/');
+  const command = (c: string, sandboxed = false) => ({ kind: 'command' as const, sandboxed, detail: { cwd: workPath, command: c } });
+  const thread = (toolPlaces: string[], permissionMode: 'read_only' | 'ask' | 'auto' = 'ask') => ({ workPath, permissionMode, autoAllowKinds: [], toolPlaces });
+  const run = `python -B '${at(kit, 'env.py')}' --run 'build.py'`;
+  const start = `& '${at(kit, 'tool.exe')}' -b --python build.py --log '${at(kit, 'log.txt')}'`;
+
+  for (const mode of ['ask', 'auto'] as const) assert.equal(judge(command(run, true), thread([], mode)), 'ask', mode);
+  assert.equal(judge(command(run), thread([kit], 'read_only')), 'deny');
+  assert.equal(judge(command(run), { ...thread([kit]), panelService: 'sodateai' }), 'deny');
+  assert.deepEqual(outsideOf(command(run), workPath), { paths: [join(kit, 'env.py')], places: [kit] });
+  assert.equal(outsideOf(command('npm test'), workPath), null);
+
+  for (const c of [run, start, `Get-Content -Encoding UTF8 ${at(kit, 'env.py')}`, `cat "${at(kit, 'env.py')}"`]) {
+    assert.equal(judge(command(c), thread([])), 'ask', c);
+    assert.equal(judge(command(c), thread([kit])), 'allow', c);
+  }
+  // 読み切れない形・ほかの場所も使う形・危険な言葉があるものは、覚えていても聞く
+  for (const c of [
+    `${run}; rm -rf x`, `${run} && npm test`, `${run} > out.txt`, `${run}\nwhoami`, `python '${at(kit, 'env.py')}' $(whoami)`, `python '${at(kit, 'env.py')}' “x”`,
+    `python -c "print(1)" '${at(kit, 'env.py')}'`, `python build.py '${at(kit, 'env.py')}'`, `python -m http.server '${at(kit)}'`, `python.exe -c 'x' '${at(kit, 'env.py')}'`,
+    `python '${at(kit, 'env.py')}' '${at(other, 'a.py')}'`, `'${at(other, 'a.py')}' '${at(kit, 'env.py')}'`, `python '${at(other, 'a.py')}'`, `python '${at(kit)}/../../other/x/a.py'`,
+    `python '${at(kit, 'env.py')}' --out .claude/settings.json`, `python '${at(kit, 'env.py')}' --then 'git push'`,
+    `cat build.py '${at(kit, 'env.py')}'`, `cat '${at(kit, 'env.py')}' $HOME/a`, `powershell -File '${at(kit, 'env.py')}'`, `cat '${at(kit)}/*'`, `cat file:${at(kit, 'env.py')} '${at(kit, 'env.py')}'`,
+  ]) assert.equal(judge(command(c, true), thread([kit], 'auto')), 'ask', c);
+  // 覚えても次に聞くことになる形では、「続けて使う」を選ばせない
+  assert.deepEqual(outsideOf(command(`${run}; npm test`), workPath)?.places, []);
+  assert.deepEqual(outsideOf(command(`cat $HOME/a`), workPath), { paths: [], places: [] });
+  // 鍵・パスワードの置き場は、覚えた置き場の中でも断る
+  for (const c of [`cat '${at(kit, '.env')}'`, `cat ~/.ssh/id_rsa`, `Get-Content ${at(root, '.codex', 'auth.json')}`, `type "${at(kit, 'server.pem')}"`, `python '${at(kit, 'env.py')}' '${at(root, '.aws', 'credentials')}'`])
+    assert.equal(judge(command(c), thread([kit])), 'deny', c);
+  for (const c of [`Set-Content '${at(kit, 'env.py')}' x`, `cp build.py '${at(kit, 'env.py')}'`, `${run} > '${at(kit, 'out.txt')}'`]) assert.equal(judge(command(c), thread([kit])), 'deny', c);
+  // 外のファイルの変更は、覚えた置き場でも断る
+  assert.equal(judge({ kind: 'file_change', detail: { cwd: workPath, files: [{ path: join(kit, 'env.py'), change: 'update', lines: [] }] } }, thread([kit], 'auto')), 'deny');
+  // 作業フォルダからのリンクで、覚えた置き場の外に出られない
+  symlinkSync(other, join(kit, 'link'), 'junction');
+  assert.equal(judge(command(`python '${at(kit, 'link', 'a.py')}'`), thread([kit])), 'ask');
+});
+
+test('覚える道具の置き場は、広すぎる場所を断り、スキルと道具のフォルダは上でまとめる（D-79）', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'shishoai-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const work = join(home, 'Documents', 'work');
+  for (const dir of [work, join(home, '.agents', 'skills', 'a'), join(home, '.kit', 'scripts', 'b'), join(home, '.cache', 'py'), join(home, 'Downloads')]) mkdirSync(dir, { recursive: true });
+  const place = (...parts: string[]) => placeOf(join(home, ...parts), work, home);
+  assert.equal(place('.agents', 'skills', 'a', 'SKILL.md'), join(home, '.agents', 'skills'));
+  assert.equal(place('.kit', 'scripts', 'b', 'c.py'), join(home, '.kit'));
+  assert.equal(place('.cache', 'py', 'python.exe'), join(home, '.cache', 'py'));
+  for (const wide of [[], ['a.txt'], ['Documents'], ['Downloads', 'a.py'], ['.cache'], ['.config', 'a'], ['Documents', 'a.py']]) assert.equal(place(...wide), null, wide.join('/'));
+  assert.equal(placeOf(parse(home).root, work, home), null);
+  assert.equal(placeOf(process.platform === 'win32' ? 'C:\\Windows\\System32\\a.exe' : '/usr/bin/a', work, home), null);
 });
 
 test('会話のイベントは書き換えられない', () => {

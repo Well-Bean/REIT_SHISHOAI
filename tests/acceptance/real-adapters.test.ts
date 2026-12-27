@@ -1,5 +1,7 @@
 /** Codex と Claude Code の Adapter を、約束どおりに話すテスト用の本体で確かめる。 */
 import assert from 'node:assert/strict';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { PROVIDERS, type ProviderId } from '#contracts/dto';
 import { ClaudeAdapter } from '#providers/claude';
@@ -36,7 +38,7 @@ for (const [bin, Adapter] of PROVIDERS.map((p) => ADAPTERS[p])) {
     return h.history(thread.id);
   };
 
-  test(`${bin}：作業フォルダの外を指すコマンドは、人に聞かずに断る（SR-6）`, async (t) => {
+  test(`${bin}：作業フォルダの外に書くコマンドは、人に聞かずに断る（SR-6）`, async (t) => {
     const h = await Harness.start(t, options());
     const events = await ask(h, '実行 echo x > ../outside.txt');
     assert.doesNotMatch(replyText(events), /accept|allow/);
@@ -87,7 +89,9 @@ test('codex：決まった道具を渡す会話でだけ、本人が入れたプ
   await h.client.call('thread.send', { threadId: thread.id, text: 'やあ' });
   await h.status(thread.id, 'completed');
   const started = () => cli.log().filter((l) => l.kind === 'thread/start').at(-1)?.params?.config ?? {};
-  assert.deepEqual(Object.keys(started()), ['projects'], '普段の会話では、本人の設定のまま');
+  assert.deepEqual(Object.keys(started()), ['projects', 'mcp_servers'], '普段の会話では、本人の設定のまま');
+  // 「読むだけ」と名のる道具・本人の設定で許してある道具も、必ず聞かせる（D-79）
+  assert.deepEqual(started()['mcp_servers'], { mine: { default_tools_approval_mode: 'prompt', tools: { js: { approval_mode: 'prompt' } } } });
 
   const processes = new ProcessManager();
   t.after(() => processes.dispose());
@@ -98,6 +102,58 @@ test('codex：決まった道具を渡す会話でだけ、本人が入れたプ
     signal: AbortSignal.timeout(20_000), setSession: () => {}, emit: () => {}, requestApproval: async () => 'deny',
   });
   assert.partialDeepStrictEqual(started(), { features: { plugins: false, apps: false }, skills: { include_instructions: false }, mcp_servers: { mine: { enabled: false }, panel: { url: 'http://127.0.0.1:1/mcp' } } });
+});
+
+test('codex：本人が入れた道具は、名前と渡す中身を見せて聞き、断れば動かさない（D-79）', async (t) => {
+  const h = await Harness.start(t, { adapters: (p) => [new CodexAdapter(p)], cli: fakeCli() });
+  const thread = await h.newThread();
+  await h.client.call('thread.send', { threadId: thread.id, text: '道具を使って' });
+  const approval = await h.approval(thread.id);
+  assert.equal(approval.kind, 'network');
+  assert.deepEqual(approval.detail.tool, { name: 'mine / js', input: 'code: read("a")\nrun()' });
+  await h.client.call('approval.respond', { approvalId: approval.id, decision: 'deny' });
+  await h.status(thread.id, 'completed');
+  assert.match(replyText(await h.history(thread.id)), /decline/);
+});
+
+test('作業フォルダの外の道具：聞いて許すと動き、「続けて使う」はプロジェクトに残り、取り消すとまた聞く（D-79）', async (t) => {
+  const h = await Harness.start(t, { adapters: (p) => [new CodexAdapter(p)], cli: fakeCli() });
+  const kit = join(realpathSync.native(h.root), 'kit', 'scripts');
+  mkdirSync(kit, { recursive: true });
+  writeFileSync(join(kit, 'env.py'), '');
+  const thread = await h.newThread();
+  const text = `実行 python '${join(kit, 'env.py').replaceAll('\\', '/')}' --run build.py`;
+  const ask = async (threadId: string) => {
+    const seen = h.events.length;
+    await h.client.call('thread.send', { threadId, text });
+    await h.waitFor(() => h.events.slice(seen).some((e) => (e.type === 'approval' && e.data.status === 'pending') || (e.type === 'thread' && e.data.status === 'completed')), '許可か完了');
+    const last = h.events.slice(seen).find((e) => e.type === 'approval');
+    return last?.type === 'approval' ? last.data : null;
+  };
+  const answer = async (approvalId: string, rememberInThread: boolean) => {
+    await h.client.call('approval.respond', { approvalId, decision: 'approve', rememberInThread });
+    await h.status(thread.id, 'completed');
+  };
+  const project = async () => (await h.client.call('project.list', {})).items[0]!;
+
+  const first = await ask(thread.id);
+  assert.deepEqual(first?.detail.outside, { paths: [join(kit, 'env.py')], keep: [kit] });
+  await answer(first!.id, false);
+  assert.match(replyText(await h.history(thread.id)), /accept/);
+  assert.deepEqual((await project()).toolPlaces, [], '選ばなければ覚えない');
+
+  await answer((await ask(thread.id))!.id, true);
+  assert.deepEqual((await project()).toolPlaces, [kit]);
+  assert.equal(await ask(thread.id), null, '次からは聞かない');
+  const other = await h.addThread(thread.projectId);
+  assert.equal(await ask(other.id), null, '同じプロジェクトの別の会話でも聞かない');
+
+  const { id: projectId, version } = await project();
+  // 画面からは足せない
+  const { project: same } = await h.client.call('project.update', { projectId, version, toolPlaces: [kit, h.root] });
+  assert.deepEqual(same.toolPlaces, [kit]);
+  await h.client.call('project.update', { projectId, version: same.version, toolPlaces: [] });
+  assert.ok(await ask(other.id), '取り消すと、また聞く');
 });
 
 test('codex：知らない種類の要求には応じない', async (t) => {

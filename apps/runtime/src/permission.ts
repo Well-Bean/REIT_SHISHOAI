@@ -2,6 +2,7 @@
 import type { ApprovalKind, PermissionMode, Risk } from '#contracts/dto';
 import type { ApprovalAsk } from '#providers/adapter';
 import { isInside, mentionsOutside, realSegments } from './paths.ts';
+import { mentionsSecret, outsideUse, staysIn, usablePlaces, writesOutside, type OutsideUse } from './tool-places.ts';
 
 /**
  * 後で確認なしに動くものの置き場。ここへの変更は「任せる」でも毎回人が確かめ、覚えさせない（SR-6）。
@@ -69,7 +70,7 @@ const DANGEROUS_COMMANDS: readonly RegExp[] = [
   /\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|scp|sftp|ftp|rsync|ssh|nc|ncat|sendmail|mail|send-mailmessage)\b/i,
   /\b(sudo|su|runas|eval|iex|invoke-expression)\b|-enc(odedcommand)?\b/i,
   // その場で書いたプログラムは、中で何を消す・送るかを文から確かめられない
-  /\b(python[\d.]*|py|node|deno|bun|perl|ruby|php|lua|osascript|pwsh|powershell(\.exe)?|cmd(\.exe)?|bash|sh|zsh)\b\s+(\S+\s+)*?-{1,2}(c|e|r|p|command|eval|exec|print)\b|\bcmd(\.exe)?\s+\/[ck]\b/i,
+  /\b(python[\d.]*|py|node|deno|bun|perl|ruby|php|lua|osascript|pwsh|powershell|cmd|bash|sh|zsh)(\.exe)?["']?\s+(\S+\s+)*?-{1,2}(c|e|r|p|command|eval|exec|print)\b|\bcmd(\.exe)?\s+\/[ck]\b/i,
   // 上書き・移動で、もとの中身がなくなる
   /\b(mv|move|move-item|ren|rename|rename-item|robocopy|xcopy)\b|\bcp\b.*\s-\S*f|\b(copy-item|set-content|out-file)\b.*-force\b/i,
   // 外から取ってきたものを入れる・動かす
@@ -98,22 +99,57 @@ export const canRemember = (kind: ApprovalKind): boolean => kind === 'file_chang
 
 export type Verdict = 'allow' | 'deny' | 'ask';
 
-export function judge(
-  ask: ApprovalAsk,
-  thread: { workPath: string; permissionMode: PermissionMode; autoAllowKinds: readonly ApprovalKind[] },
-): Verdict {
+export interface JudgedThread {
+  workPath: string;
+  permissionMode: PermissionMode;
+  autoAllowKinds: readonly ApprovalKind[];
+  /** 本人がプロジェクトごとに許した、作業フォルダの外の道具の置き場（D-79） */
+  toolPlaces?: readonly string[];
+  /** 横の窓の会話では、外の道具を使わせない */
+  panelService?: string | null;
+}
+
+export function judge(ask: ApprovalAsk, thread: JudgedThread): Verdict {
   if (thread.permissionMode === 'read_only') return 'deny';
-  // 作業フォルダの外は、どのモードでも、人に聞くまでもなく断る
+  // 作業フォルダの外のファイルを直接変えるものは、どのモードでも、人に聞くまでもなく断る
   if (!isInside(thread.workPath, ask.detail.cwd)) return 'deny';
   if (ask.kind === 'file_change') {
     const files = ask.detail.files ?? [];
     if (files.length === 0 || files.some((f) => !isInside(thread.workPath, f.path))) return 'deny';
   }
-  if (ask.kind === 'command' && mentionsOutside(thread.workPath, ask.detail.cwd, commandOf(ask))) return 'deny';
+  if (ask.kind === 'command') {
+    const command = commandOf(ask);
+    // 長すぎる文は読まずに聞く。ただし横の窓では、外を使わないと確かめられないので断る
+    if (command.length > COMMAND_MAX) return thread.panelService ? 'deny' : 'ask';
+    if (mentionsOutside(thread.workPath, ask.detail.cwd, command)) {
+      if (thread.panelService || mentionsSecret(command) || writesOutside(thread.workPath, ask.detail.cwd, command)) return 'deny';
+      return usesOnlyKept(command, ask.detail.cwd, thread) ? 'allow' : 'ask';
+    }
+  }
   if (riskOf(ask, thread.workPath) === 'dangerous') return 'ask';
   // 前の版で覚えた「コマンド」「ネット接続」は使わない
   if (canRemember(ask.kind) && thread.autoAllowKinds.includes(ask.kind)) return 'allow';
   // 囲いの無いコマンドは、中で何に書くかを確かめられない
   const contained = ask.kind === 'file_change' || (ask.kind === 'command' && ask.sandboxed === true);
   return thread.permissionMode === 'auto' && contained ? 'allow' : 'ask';
+}
+
+/** 覚えた置き場の道具を1つ動かすだけか、置き場のファイルを読むだけ。渡す指定に危険な言葉があれば聞く */
+function usesOnlyKept(command: string, cwd: string, { workPath, toolPlaces = [] }: JudgedThread): boolean {
+  const use = staysIn(usablePlaces(toolPlaces, workPath), workPath, cwd, command);
+  if (!use) return false;
+  return use.kind === 'read' || !DANGEROUS_COMMANDS.some((re) => re.test(`tool ${use.rest}`));
+}
+
+/**
+ * 許可の画面に出す、作業フォルダの外の使い方。外を使わなければ null。
+ * places が空でなければ、許すときに「続けて使う」を選べる。
+ */
+export function outsideOf(ask: ApprovalAsk, workPath: string): OutsideUse | null {
+  const command = commandOf(ask);
+  if (ask.kind !== 'command' || command.length > COMMAND_MAX) return null;
+  const use = outsideUse(workPath, ask.detail.cwd, command);
+  if (!use || use.places.length === 0) return use;
+  // 覚えても次に聞くことになる形なら、選ばせない
+  return usesOnlyKept(command, ask.detail.cwd, { workPath, permissionMode: 'ask', autoAllowKinds: [], toolPlaces: use.places }) ? use : { ...use, places: [] };
 }

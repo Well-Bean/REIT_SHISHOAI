@@ -56,12 +56,14 @@ export class Workspace {
     return this.#projectChanged(project);
   }
 
-  updateProject({ projectId, version, folderPath, defaultModel, ...rest }: ParamsOf<'project.update'>): Project {
+  updateProject({ projectId, version, folderPath, defaultModel, toolPlaces, ...rest }: ParamsOf<'project.update'>): Project {
     const { store, orchestrator } = this.#deps;
     const patch = {
       ...rest,
       ...(folderPath !== undefined && { folderPath: requireWritableFolder(folderPath) }),
       ...(defaultModel !== undefined && { defaultModel: defaultModel || null }),
+      // 画面からは取り消すだけ。足せるのは、許可の画面で中身を見て選んだときだけ（D-79）
+      ...(toolPlaces !== undefined && { toolPlaces: store.getProject(projectId).toolPlaces.filter((place) => toolPlaces.includes(place)) }),
     };
     if (folderPath === undefined) return this.#projectChanged(store.updateProject(projectId, version, patch));
     // 進行中の会話の足元のフォルダは変えない
