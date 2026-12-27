@@ -50,7 +50,7 @@ test('起動 → フォルダを選ぶ → 会話 → 許可・断る → 止め
         popup: window.open('https://example.com') === null,
       };
     });
-    assert.deepEqual(result, { html: '断られた', node: 'undefined', bridge: ['connection', 'copyText', 'hideService', 'notify', 'onServiceFailed', 'onServiceOpen', 'onWorkspaceKey', 'onWorkspaceRequest', 'openAccountPage', 'openDownloadPage', 'openGuide', 'openServicePage', 'openServiceUrl', 'pathOf', 'pickFiles', 'pickFolder', 'pickKeyBackup', 'pickSkillFile', 'retryService', 'showService', 'snapService', 'tellService', 'watching'], fetch: '断られた', popup: true });
+    assert.deepEqual(result, { html: '断られた', node: 'undefined', bridge: ['connection', 'copyText', 'hideService', 'notify', 'onLeaving', 'onServiceFailed', 'onServiceOpen', 'onWorkspaceKey', 'onWorkspaceRequest', 'openAccountPage', 'openDownloadPage', 'openGuide', 'openServicePage', 'openServiceUrl', 'pathOf', 'pickFiles', 'pickFolder', 'pickKeyBackup', 'pickSkillFile', 'retryService', 'showService', 'snapService', 'tellService', 'watching'], fetch: '断られた', popup: true });
     errors.length = 0;
   });
 

@@ -807,6 +807,17 @@ export class AppStore {
     if (next.length > DRAFT_MAX) return this.notify(t('draft.tooLong'));
     this.writeDraft(projectId, threadId, next);
   }
+  readonly #keepers = new Set<() => Promise<unknown>>();
+  /** 閉じる前に残すものがある画面が、残し方を登録する。戻り値で登録をやめる */
+  keepOnLeave(keep: () => Promise<unknown>): () => void {
+    this.#keepers.add(keep);
+    return () => void this.#keepers.delete(keep);
+  }
+  /** 窓を閉じる・アプリを終える前に、書きかけをすべて残す。先に送っていた保存も終わるまで待つ */
+  async keepAll(): Promise<void> {
+    await Promise.allSettled([this.keepDrafts(), ...[...this.#keepers].map((keep) => keep())]);
+    await Promise.allSettled([this.#saving, this.#draftSaving]);
+  }
   /** 書きかけを PC の中に残す。つながっていなければ、つながったときに残し直す */
   keepDrafts(): Promise<void> {
     clearTimeout(this.#draftTimer);

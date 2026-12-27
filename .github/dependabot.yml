@@ -7,6 +7,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # 型は、アプリが動く Node.js（Electron に入っているもの。いまは 24）と同じ大きな版にそろえる。上げるのは Electron と一緒に
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

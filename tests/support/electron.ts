@@ -27,6 +27,11 @@ function secretService(dataDir: string): string {
   return name;
 }
 
+interface LaunchOptions {
+  consent?: 'decline' | 'ask';
+  firstRun?: 'later' | 'ask';
+}
+
 /**
  * アプリを起動し、最初に読み終わるまで待つ。初回の計測の同意は「協力しない」で答える（consent: 'ask' なら答えずに残す）。
  * はじめる（SC-01）が出たら「あとで」で閉じる（firstRun: 'ask' なら残す）。「ドキュメント」は一時の場所に向ける。
@@ -36,7 +41,7 @@ function secretService(dataDir: string): string {
 export async function launch(
   args: string[],
   env: Record<string, string> = {},
-  options: { consent?: 'decline' | 'ask'; firstRun?: 'later' | 'ask' } = {},
+  options: LaunchOptions = {},
 ): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {
   const own = mkdtempSync(join(tmpdir(), 'shishoai-own-'));
   const app = await _electron.launch({
@@ -45,6 +50,16 @@ export async function launch(
     env: { ...(process.env as Record<string, string>), SHISHOAI_API_URL: 'http://127.0.0.1:9/v1', SHISHOAI_SITE_URL: 'http://127.0.0.1:9', SHISHOAI_ACCOUNT_URL: 'http://127.0.0.1:9', SHISHOAI_SECRET_SERVICE: secretService(env['SHISHOAI_DATA_DIR'] ?? own), SHISHOAI_HOME: join(own, 'home'), SHISHOAI_DOCUMENTS: join(own, 'documents'), ...env },
   });
   app.on('close', () => rmSync(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  // 開き終わらなかったら閉じてから知らせる（残ったアプリを待って、試験がいつまでも終わらないのを防ぐ）
+  try {
+    return await settle(app, args, options);
+  } catch (error) {
+    await app.close().catch(() => {});
+    throw error;
+  }
+}
+
+async function settle(app: ElectronApplication, args: string[], options: LaunchOptions): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {
   const page = await app.firstWindow();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));

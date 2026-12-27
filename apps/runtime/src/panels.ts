@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { PANEL_NOTE, PANEL_WIDTH, PROVIDERS, type PanelTalk, type EffortChoice, type NewEvent, type PanelInfo, type PanelService, type PanelState, type PanelTopic, type ProviderId, type Thread } from '#contracts/dto';
 import type { ServiceRegistry } from '#contracts/desktop-link';
 import type { PanelSight } from '#contracts/panel-sight';
+import { RequestGate } from '#contracts/request-gate';
 import { AppError } from '#contracts/errors';
 import type { Logger } from '#core/logger';
 import { ulid } from '#core/ulid';
@@ -22,6 +23,9 @@ import type { PanelRow, Store } from './store.ts';
 import { isActive } from './thread-machine.ts';
 import type { ToolPort } from './tool-port.ts';
 import type { Workspace } from './workspace.ts';
+
+/** 本人が文を送らずに始まる依頼の、1時間の上限。右の画面がおかしくなっても、AI の利用枠を使い続けない（SEC-061） */
+export const TALKS_PER_HOUR = 60;
 
 export interface PanelChange {
   isOpen?: boolean;
@@ -79,6 +83,7 @@ export class Panels {
   readonly #deps: PanelDeps;
   /** 右の画面で本人が下書きを直した会話。次の依頼に「読み直す」を添えたら消す */
   readonly #edited = new Set<string>();
+  readonly #talks = new RequestGate(0, TALKS_PER_HOUR, 0);
   /** 始めたときに右で開いていたもの。最初の依頼に1度だけ添える */
   readonly #topics = new Map<string, PanelTopic>();
 
@@ -157,7 +162,9 @@ export class Panels {
     const row = this.#row(service);
     if (!row.threadId || this.#state(service, row.agent) !== 'ok') return null;
     const text = talkText(talk, this.#sights.get(service) ?? null);
-    return text ? { threadId: row.threadId, text } : null;
+    if (!text) return null;
+    if (!this.#talks.admit('', Date.now())) throw new AppError('ERR-009');
+    return { threadId: row.threadId, text };
   }
 
   /** 右の画面で、出ているものが変わった（D-74）。話しかけるかは、画面が talk で決める */

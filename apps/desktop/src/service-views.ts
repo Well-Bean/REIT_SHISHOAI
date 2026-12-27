@@ -85,7 +85,7 @@ export class ServiceViews {
    * 橋渡し（FR-33）を呼んだ枠が、橋渡しを渡したサービスの画面の一番上の枠で、そのサービスのオリジンを出していて、
    * その作業空間が前に出ていて、窓がフォーカスされているか。そうならそのサービス、違えば null
    * （サービスの中の枠〔決済の部品など〕・移った先のほかのページ・隠れている画面・本人が見ていないときは受けない）
-   * watched を false にすると、前に出ているか・フォーカスは見ない（窓を離れた拍子に残した下書きの知らせ。何かを始めることは無い）
+   * watched を false にすると、前に出ているか・フォーカスは見ない（窓を離れた拍子に残した下書き・見えているものの知らせ。AI を始める合図は、見ているときだけ通す）
    */
   bridgeOf(frame: WebFrameMain | null, watched = true): ServiceId | null {
     if (!frame || (watched && !this.#window()?.isFocused())) return null;

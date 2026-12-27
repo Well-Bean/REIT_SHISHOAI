@@ -69,6 +69,8 @@ interface ShellModel {
   onServiceOpen: (listener: (service: ServiceId) => void) => () => void;
   /** 作業空間の画面が橋渡しで頼んできたとき（FR-33）。戻り値で聞くのをやめる */
   onWorkspaceRequest: (listener: (request: WorkspaceRequest) => void) => () => void;
+  /** 窓を閉じる・アプリを終える前に、残し終えるのを待ってもらう */
+  onLeaving: (keep: () => Promise<void>) => () => void;
   /** 横の窓の AI がしたことを、サービスの画面に知らせる（FR-62） */
   tellService: (service: ServiceId, news: WorkspaceNews) => Promise<boolean>;
 }
@@ -175,6 +177,7 @@ export class AppShell extends UiElement<ShellModel> {
       onServiceFailed: () => () => {},
       onServiceOpen: () => () => {},
       onWorkspaceRequest: () => () => {},
+      onLeaving: () => () => {},
       tellService: async () => false,
     };
   }
@@ -184,7 +187,7 @@ export class AppShell extends UiElement<ShellModel> {
     window.addEventListener('online', network);
     window.addEventListener('offline', network);
     // 閉じるときは、待たずに書きかけを残す（D-70①）
-    const leaving = () => void store.keepDrafts();
+    const leaving = () => void store.keepAll();
     window.addEventListener('pagehide', leaving);
     this.addCleanup(() => {
       window.removeEventListener('online', network);
@@ -230,6 +233,7 @@ export class AppShell extends UiElement<ShellModel> {
       void this.model.tellService(data.service, type === 'panelScreen' ? { kind: 'show', screen: data.screen, id: data.id } : { kind: 'draftChanged', draftId: data.draftId, version: data.version }),
     );
     // 作業空間の画面からの依頼（FR-33、SODATEAI D86）。依頼は会話にして渡し、作業空間はそのまま出しておく
+    this.addCleanup(this.model.onLeaving(() => store.keepAll()));
     this.addCleanup(this.model.onWorkspaceRequest((request) => this.#workspaceRequest(request)));
     this.addCleanup(
       store.subscribe(() => {

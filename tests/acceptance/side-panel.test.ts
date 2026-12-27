@@ -11,6 +11,7 @@ import { PANEL_NOTE, type ThreadEvent } from '#contracts/dto';
 import type { TurnContext } from '#providers/adapter';
 import { FakeAdapter } from '#providers/fake';
 import type { HostToolResult } from '#providers/host-tools';
+import { TALKS_PER_HOUR } from '#runtime/panels';
 import { MemorySecretStore } from '#runtime/secret-store';
 import { FakeAccount } from '../support/fake-account.ts';
 import { PROGRESS_ID, QUEST_ID, SKILL_ID } from '../support/fake-co-drafts.ts';
@@ -396,4 +397,19 @@ test('AT-111 ログインしていない・つないでいないときの状態�
   assert.equal((await h.client.call('panel.get', { service })).panel.state, 'not_linked');
   await say((await h.client.call('panel.start', { service })).thread.id, '相談');
   assert.deepEqual([seen, /右の画面に書けない/.test(script.texts[0]!)], [[null], true]);
+});
+
+test('SEC-061 AI のほうから始まる依頼は、1時間の上限で止まる。本人が送る文は止めない', async (t) => {
+  const { h, script, say } = await start(t, { script: {} });
+  const { thread } = await h.client.call('panel.start', { service });
+  await h.client.call('panel.screen', { service, sight: { screen: 'SC-05', id: QUEST_ID, step: 'answer', item: 'who', at: 1, total: 3, filled: [] } });
+  // RPC の1秒あたりの上限に当たらないように、1つずつ終わるのを待つ
+  for (let i = 0; i < TALKS_PER_HOUR; i++) {
+    assert.equal((await h.client.call('panel.talk', { service, talk: 'another' })).started, true);
+    await h.status(thread.id, 'completed');
+  }
+  await assert.rejects(h.client.call('panel.talk', { service, talk: 'another' }), { code: 'ERR-009' });
+  assert.equal(script.texts.length, TALKS_PER_HOUR);
+  await say(thread.id, '続けたい');
+  assert.equal(script.texts.length, TALKS_PER_HOUR + 1);
 });
