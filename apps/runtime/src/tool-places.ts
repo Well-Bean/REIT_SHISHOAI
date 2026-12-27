@@ -41,7 +41,10 @@ const SHARED_HOME = new Set(['.cache', '.config', '.local', '.codex', '.claude']
 export function placeOf(path: string, workPath: string, home = homedir()): string | null {
   const folder = isFolder(path) ? path : dirname(path);
   const place = dotFolder(folder, home) ?? folder;
-  const tooWide =
+  return isTooWide(place, workPath, home) ? null : place;
+}
+function isTooWide(place: string, workPath: string, home: string): boolean {
+  return (
     place === parse(place).root ||
     isInside(place, home) ||
     isInside(place, workPath) ||
@@ -49,8 +52,8 @@ export function placeOf(path: string, workPath: string, home = homedir()): strin
     (sameFolder(dirname(place), home) && !basename(place).startsWith('.')) ||
     (isInside(home, place) && SHARED_HOME.has(basename(place).toLowerCase())) ||
     SYSTEM.test(place) ||
-    dirname(place) === parse(place).root;
-  return tooWide ? null : place;
+    dirname(place) === parse(place).root
+  );
 }
 const SYSTEM = /^([a-z]:[\\/]windows|\/(etc|bin|sbin|usr|system|private\/etc|proc|dev|sys)|\/library)([\\/]|$)/i;
 
@@ -83,10 +86,16 @@ export interface OutsideUse {
   places: string[];
 }
 
-/** コマンドが作業フォルダの外を使うか。使わなければ null */
+/**
+ * コマンドが作業フォルダの外を使うか。使わなければ null。
+ * 場所で書いた外のプログラム（Blender の本体など）を動かすだけの文も、覚えられる置き場なら数える
+ */
 export function outsideUse(workPath: string, cwd: string, command: string, home?: string): OutsideUse | null {
-  const paths = [...new Set([programPath(command), ...outsidePaths(workPath, cwd, command)].flatMap((p) => (p !== null && !isInside(workPath, p) ? [p] : [])))];
-  if (outsidePaths(workPath, cwd, command).length === 0 && !hasHomeWord(command)) return null;
+  const rest = outsidePaths(workPath, cwd, command);
+  const program = programPath(command);
+  const outer = program !== null && !isInside(workPath, program) ? program : null;
+  if (rest.length === 0 && !hasHomeWord(command) && (outer === null || placeOf(outer, workPath, home) === null)) return null;
+  const paths = [...new Set(outer === null ? rest : [outer, ...rest])];
   const found = paths.map((p) => placeOf(p, workPath, home));
   const places = found.every((p) => p !== null) ? [...new Set(found)] : [];
   return { paths, places: places.length > 0 && staysIn(places, workPath, cwd, command) !== null ? places : [] };
@@ -149,6 +158,6 @@ export function staysIn(places: readonly string[], workPath: string, cwd: string
   return at >= 0 && inPlace(args[at]!) ? { kind: 'run', rest: args.slice(at + 1).join(' ') } : null;
 }
 /** 覚えた置き場として正しいものだけを残す（表を手で書き換えられても、広い場所は使わない） */
-export function usablePlaces(places: readonly string[], workPath: string, home?: string): string[] {
-  return places.filter((place) => placeOf(resolve(place), workPath, home) !== null);
+export function usablePlaces(places: readonly string[], workPath: string, home = homedir()): string[] {
+  return places.filter((place) => !isTooWide(resolve(place), workPath, home));
 }

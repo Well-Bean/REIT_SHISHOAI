@@ -136,6 +136,12 @@ test('許可の判定：作業フォルダの外の道具は聞き、覚えた�
     assert.equal(judge(command(c), thread([])), 'ask', c);
     assert.equal(judge(command(c), thread([kit])), 'allow', c);
   }
+  // 外のプログラムを、中のファイルだけで動かす形も覚えられる
+  const app = `& '${at(kit, 'tool.exe')}' -b --python build.py`;
+  assert.deepEqual(outsideOf(command(app), workPath), { paths: [join(kit, 'tool.exe')], places: [kit] });
+  assert.equal(judge(command(app), thread([])), 'ask');
+  assert.equal(judge(command(app), thread([kit])), 'allow');
+  assert.equal(judge(command(`${app}; rm x`), thread([kit])), 'ask');
   // 読み切れない形・ほかの場所も使う形・危険な言葉があるものは、覚えていても聞く
   for (const c of [
     `${run}; rm -rf x`, `${run} && npm test`, `${run} > out.txt`, `${run}\nwhoami`, `python '${at(kit, 'env.py')}' $(whoami)`, `python '${at(kit, 'env.py')}' “x”`,

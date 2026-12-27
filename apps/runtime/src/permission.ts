@@ -125,6 +125,8 @@ export function judge(ask: ApprovalAsk, thread: JudgedThread): Verdict {
       if (thread.panelService || mentionsSecret(command) || writesOutside(thread.workPath, ask.detail.cwd, command)) return 'deny';
       return usesOnlyKept(command, ask.detail.cwd, thread) ? 'allow' : 'ask';
     }
+    // 覚えた置き場のプログラムを、作業フォルダの中のものだけで動かす
+    if (!thread.panelService && !mentionsSecret(command) && usesOnlyKept(command, ask.detail.cwd, thread)) return 'allow';
   }
   if (riskOf(ask, thread.workPath) === 'dangerous') return 'ask';
   // 前の版で覚えた「コマンド」「ネット接続」は使わない
