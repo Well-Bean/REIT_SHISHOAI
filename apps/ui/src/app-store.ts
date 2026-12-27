@@ -318,7 +318,11 @@ export class AppStore {
     else if (service) this.#keep(panelDraftKey(service), { service }, text);
   }
   #setPanel(panel: PanelView): void {
+    const before = this.#state.panel;
     this.#set({ panel });
+    // 送った文が会話に載ったら、応答を待たずに欄を空ける（待つ間に閉じると、送った文が書きかけとして残るため）。送れなかったときは載らない
+    const sent = !panel.sending && panel.events.length > (before?.events.length ?? 0) ? before?.sending : null;
+    if (sent && this.panelDraft === sent.text) this.writePanelDraft('');
     // 話し始めてプロジェクトができたら、それまでの書きかけを窓の会話の欄に移す
     const { service, info } = panel;
     const waiting = this.#state.drafts[panelDraftKey(service)];
