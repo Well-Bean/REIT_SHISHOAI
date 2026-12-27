@@ -6,7 +6,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { FileDiff } from '#contracts/dto';
 import { AppError } from '#contracts/errors';
-import { ProviderAdapter, promptOf, type TurnContext } from './adapter.ts';
+import { ProviderAdapter, promptOf, toolUse, type TurnContext } from './adapter.ts';
 import { resumeTime, type CliSpec, type Launch, type ModelInfo } from './cli.ts';
 import { fileDiff } from './diff.ts';
 import type { HostTools } from './host-tools.ts';
@@ -70,7 +70,7 @@ interface Incoming {
   grantRoot?: string | null;
   networkApprovalContext?: { host: string } | null;
   serverName?: string;
-  _meta?: { codex_approval_kind?: string } | null;
+  _meta?: { codex_approval_kind?: string; tool_name?: unknown; tool_params?: unknown } | null;
 }
 
 export class CodexAdapter extends ProviderAdapter {
@@ -133,7 +133,7 @@ export class CodexAdapter extends ProviderAdapter {
   }
 
   async #openThread(ctx: TurnContext, peer: JsonLinePeer): Promise<{ threadId: string; model?: string; effort?: string }> {
-    type Config = { model?: string | null; model_reasoning_effort?: string | null; developer_instructions?: string | null; mcp_servers?: Record<string, unknown> | null };
+    type Config = { model?: string | null; model_reasoning_effort?: string | null; developer_instructions?: string | null; mcp_servers?: Record<string, OwnServer> | null };
     const [config, models] = await Promise.all([
       // 作業フォルダを渡さずに読む。渡すと、本人が Codex でそのフォルダを信頼済みのとき、フォルダの .codex/config.toml の
       // 指示の文とモデルの指定が混ざる。SHISHOAI はそのフォルダを信頼しない扱いで開く（下の projects）ので、それに合わせる（SEC-015 の 2）
@@ -145,7 +145,7 @@ export class CodexAdapter extends ProviderAdapter {
       // Codex には読むのを止める仕組みが無いので、決まりとして伝える
       developerInstructions: [config.developer_instructions, hidden && `次のファイルは、読まない・中身を出さない：${hidden}`, EDIT_WITH_TOOL, RULES_IN_PROMPT, ctx.style].filter(Boolean).join('\n\n') || null,
       cwd: ctx.workPath,
-      config: { projects: untrusted(ctx.workPath), ...(ctx.tools && onlyThese(ctx.tools, Object.keys(config.mcp_servers ?? {}))) },
+      config: { projects: untrusted(ctx.workPath), ...(ctx.tools ? onlyThese(ctx.tools, Object.keys(config.mcp_servers ?? {})) : alwaysAsk(config.mcp_servers ?? {})) },
       approvalPolicy: 'untrusted',
       approvalsReviewer: 'user',
       sandbox: ctx.permissionMode === 'read_only' ? 'read-only' : 'workspace-write',
@@ -229,6 +229,22 @@ function onlyThese(tools: HostTools, installed: readonly string[]) {
     skills: { include_instructions: false, bundled: { enabled: false } },
     mcp_servers: { ...off, [tools.server]: overHttp(tools) },
   };
+}
+
+/** 本人の設定にある道具の口。道具ごとの許し方だけを見る */
+type OwnServer = { tools?: Record<string, unknown> | null };
+
+/**
+ * 本人が入れた MCP の道具を、使うたびに必ず聞かせる設定。
+ * こうしないと、Codex は「読むだけ」と名のる道具と、本人の設定で許してある道具を、聞かずに動かす（0.180.0 で確かめた）。
+ * この会話だけの設定として渡すので、本人の Codex の設定ファイルは変わらない。
+ */
+function alwaysAsk(servers: Record<string, OwnServer>) {
+  const entries = Object.entries(servers).map(([name, server]) => {
+    const tools = Object.fromEntries(Object.keys(server?.tools ?? {}).map((tool) => [tool, { approval_mode: 'prompt' }]));
+    return [name, { default_tools_approval_mode: 'prompt', ...(Object.keys(tools).length > 0 && { tools }) }];
+  });
+  return entries.length > 0 ? { mcp_servers: Object.fromEntries(entries) } : {};
 }
 
 async function refuse(): Promise<never> {
@@ -336,7 +352,7 @@ export class CodexTurn implements PeerHandlers {
         const server = p._meta?.codex_approval_kind === 'mcp_tool_call' ? p.serverName : undefined;
         // SHISHOAI が渡した決まった道具の口だけは、聞かずに通す（SR-22④）。口の名前は会話ごとに違い、中にはその道具しか無い
         if (server !== undefined && server === ctx.tools?.server) return { action: 'accept', content: {}, _meta: null };
-        const ok = server !== undefined && (await ctx.requestApproval({ kind: 'network', detail: { cwd, host: server } })) === 'approve';
+        const ok = server !== undefined && (await ctx.requestApproval({ kind: 'network', detail: { cwd, host: server, tool: toolUse(server, p._meta?.tool_name, p._meta?.tool_params) } })) === 'approve';
         return { action: ok ? 'accept' : 'decline', content: ok ? {} : null, _meta: null };
       }
       case 'item/permissions/requestApproval':

@@ -65,25 +65,40 @@ const WINDOWS = process.platform === 'win32';
 const ABSOLUTE = WINDOWS ? /^([a-z]:([\\/]|$)|\\\\|\/[^\\/]+\/)/i : /^\//;
 const CLIMBS = /(^|[\\/])\.\.([\\/]|$)/;
 
+/** Git Bash の /c/Users は C:/Users のこと */
+export const toNativePath = (path: string): string => resolve(WINDOWS ? path.replace(/^\/([a-z])\//i, '$1:/') : path);
+
+/** ホームなどを指す、場所の決まらない言葉（~・環境変数）があるか */
+export const hasHomeWord = (command: string): boolean => HOME.test(command);
+
+/** コマンドの文に、作業フォルダの外を指す場所が書かれているか */
+export const mentionsOutside = (root: string, cwd: string, command: string): boolean => hasHomeWord(command) || outsidePaths(root, cwd, command).length > 0;
+
 /**
- * コマンドの文に、作業フォルダの外を指す場所が書かれているか。
- * 文だけで分かるものを止める。スクリプトの中で何に書くかまでは分からないので、許可の画面と合わせて使う。
+ * コマンドの文に書かれた、作業フォルダの外を指す場所。
+ * 文だけで分かるものを拾う。スクリプトの中で何に書くかまでは分からないので、許可の画面と合わせて使う。
  */
-export function mentionsOutside(root: string, cwd: string, command: string): boolean {
-  if (HOME.test(command)) return true;
-  // 最初の言葉は動かすプログラムなので、場所を問わない
-  const rest = command.trim().replace(/^("[^"]*"|'[^']*'|[^\s"';|&<>]+)/, '');
-  const outside = (path: string) => {
-    if (HARMLESS.test(path) || !(ABSOLUTE.test(path) || CLIMBS.test(path))) return false;
-    // Git Bash の /c/Users は C:/Users のこと
-    return !isInside(root, resolve(cwd, WINDOWS ? path.replace(/^\/([a-z])\//i, '$1:/') : path));
+export function outsidePaths(root: string, cwd: string, command: string): string[] {
+  // 最初の言葉は動かすプログラムなので、場所を問わない（PowerShell は「& '場所'」と書く）
+  const rest = command.trim().replace(/^(?:&\s*(?=["']))?("[^"]*"|'[^']*'|[^\s"';|&<>]+)/, '');
+  const outside = (path: string): string | null => {
+    if (HARMLESS.test(path) || !(ABSOLUTE.test(path) || CLIMBS.test(path))) return null;
+    const target = resolve(cwd, WINDOWS ? path.replace(/^\/([a-z])\//i, '$1:/') : path);
+    return isInside(root, target) ? null : target;
   };
-  const words = (text: string) => text.split(/[\s"'`;|&<>()=,{}]+/).some(outside);
+  const found: string[] = [];
   const unquoted = rest.replace(/"([^"]*)"|'([^']*)'/g, (all: string, a?: string, b?: string) => {
     const text = a ?? b ?? '';
     // 空白のあるパスは、ひとまとまりで確かめる
     const onePath = ABSOLUTE.test(text) && !CLIMBS.test(text) && !/[;|&<>`$]/.test(text);
-    return onePath && !outside(text) ? ' ' : all;
+    if (!onePath) return all;
+    const target = outside(text);
+    if (target !== null) found.push(target);
+    return ' ';
   });
-  return words(unquoted);
+  for (const word of unquoted.split(/[\s"'`;|&<>()=,{}]+/)) {
+    const target = outside(word);
+    if (target !== null) found.push(target);
+  }
+  return found;
 }

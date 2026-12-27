@@ -8,6 +8,7 @@ import { UiScreen, type Crumb, type NextStep, type Phase } from '#ui-kit/screen'
 import { h, type Child } from '#ui-kit/vdom';
 import { errorText, type AppState, type AppStore, type ProjectChange } from './app-store.ts';
 import { ConfirmDialog } from './parts/confirm-dialog.ts';
+import { showInvisible } from './parts/diff-view.ts';
 import { ModelPicker } from './parts/model-picker.ts';
 
 interface ProjectModel {
@@ -33,6 +34,9 @@ export class ProjectScreen extends UiScreen<ProjectModel> {
     .panel > .rules { flex: 1; min-height: 320px; display: flex; flex-direction: column; }
     p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text-muted); }
     .folder { font-family: var(--font-mono); overflow-wrap: anywhere; color: var(--text); }
+    .places { display: flex; flex-direction: column; gap: 10px; }
+    .place { display: flex; align-items: center; gap: 10px; }
+    .place > .folder { flex: 1; min-width: 0; }
     .actions { display: flex; justify-content: flex-end; gap: 10px; }
   `;
   readonly #rules = this.state<Rules | null>(null);
@@ -171,6 +175,24 @@ export class ProjectScreen extends UiScreen<ProjectModel> {
         model: { label: this.t('settings.ignored'), value: this.#ignored.value ?? project.ignorePatterns.join(' ') },
         on: { 'ui-change': (e) => (this.#ignored.value = String(e.detail)), 'ui-activate': () => void this.#saveIgnored(), focusout: () => void this.#saveIgnored() },
       }),
+      project.toolPlaces.length > 0 &&
+        h(
+          'div',
+          { key: 'places', class: 'places' },
+          h('h2', null, this.t('settings.places')),
+          h('p', null, this.t('settings.placesHint')),
+          project.toolPlaces.map((place) =>
+            h(
+              'div',
+              { key: place, class: 'place' },
+              h('p', { class: 'folder' }, showInvisible(place)),
+              h(Button, {
+                model: { label: this.t('settings.placeRemove') },
+                on: { 'ui-activate': () => void this.#update({ toolPlaces: project.toolPlaces.filter((p) => p !== place) }) },
+              }),
+            ),
+          ),
+        ),
       h('p', { key: 'note' }, this.t('settings.note')),
       h(Button, { key: 'delete', model: { label: this.t('settings.delete') }, on: { 'ui-activate': () => (this.#dialog.value = 'delete') } }),
     );

@@ -24,6 +24,8 @@ const APPROVAL_CSS = `
     font: 13px/1.9 var(--font-mono); background: var(--code-bg); border: 1px solid var(--border); border-radius: 14px;
   }
   .where { margin: 12px 0 0; font: 13px/1.7 var(--font-mono); color: var(--text-muted); overflow-wrap: anywhere; }
+  .places { margin: 0 0 12px; padding-left: 20px; font: 13px/1.7 var(--font-mono); overflow-wrap: anywhere; }
+  .outside { margin-top: 12px; }
   .warning { color: var(--danger); }
 `;
 
@@ -34,26 +36,44 @@ function onlyNew({ kind, detail }: Approval): boolean {
 }
 function approvalTitle(approval: Approval | null): string {
   if (approval && onlyNew(approval)) return t('approval.titleCreate');
+  if (approval?.detail.tool) return t('approval.titleTool');
   return t(approval?.kind === 'command' ? 'approval.titleCommand' : approval?.kind === 'network' ? 'approval.titleNetwork' : 'approval.title');
 }
+const placeList = (paths: readonly string[]): Child => h('ul', { class: 'places' }, paths.map((path) => h('li', { key: path }, showInvisible(path))));
 function approvalBody(approval: Approval, ai: string, remember: State<boolean>): Child {
   const { kind, risk, detail } = approval;
   const files = detail.files ?? [];
+  const { outside } = detail;
   return [
-    h('p', null, t(onlyNew(approval) ? 'approval.file_create' : `approval.${kind}`, { 'AI 名': ai, 件数: files.length })),
+    detail.tool
+      ? h('p', null, t('approval.tool', { 'AI 名': ai, 道具: showInvisible(detail.tool.name) }))
+      : h('p', null, t(onlyNew(approval) ? 'approval.file_create' : `approval.${kind}`, { 'AI 名': ai, 件数: files.length })),
     risk === 'dangerous' && h('p', { class: 'warning', attrs: { role: 'alert' } }, t('MSG-W-001')),
     kind === 'command' && h('p', null, t('approval.commandNote')),
     kind === 'file_change'
       ? h(DiffView, { class: 'diff', model: { items: DiffView.rows(files, (f) => t(`diff.${f.change}`, { ファイル: f.path })) } })
-      : h('pre', { attrs: { tabindex: 0 } }, showInvisible(detail.command ?? detail.host ?? '')),
+      : h('pre', { attrs: { tabindex: 0 } }, showInvisible(detail.command ?? (detail.tool?.input || detail.host) ?? '')),
     h('p', { class: 'where' }, t('approval.folder', { フォルダ: detail.cwd })),
-    // 続けて許可できるのは、作業フォルダの中のファイルの変更だけ。コマンドとネット接続は毎回確かめる
+    outside && h('p', { class: 'outside' }, t(outside.paths.length > 0 ? 'approval.outside' : 'approval.outsideUnknown')),
+    outside && outside.paths.length > 0 && placeList(outside.paths),
+    // この会話で続けて許可できるのは、作業フォルダの中のファイルの変更だけ。ネット接続は毎回確かめる
     risk === 'normal' &&
       kind === 'file_change' &&
       h(Checkbox, {
         model: { label: t('approval.remember'), checked: remember.value },
         on: { 'ui-change': (e) => (remember.value = e.detail === true) },
       }),
+    // 作業フォルダの外の道具は、置き場を見せて選んでもらい、プロジェクトごとに覚える（D-79）
+    outside !== undefined &&
+      outside.keep.length > 0 && [
+        h(Checkbox, {
+          key: 'keep',
+          model: { label: t('approval.keepPlaces'), checked: remember.value },
+          on: { 'ui-change': (e) => (remember.value = e.detail === true) },
+        }),
+        placeList(outside.keep),
+        h('p', { class: 'note' }, t('approval.keepNote')),
+      ],
   ];
 }
 

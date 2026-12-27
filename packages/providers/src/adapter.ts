@@ -18,6 +18,17 @@ export interface ApprovalAsk {
   sandboxed?: boolean;
 }
 
+/** 許可の画面に出す中身の長さ。これより長いものは、切ったことを書く */
+const TOOL_INPUT_MAX = 20_000;
+
+/** 道具（MCP）を使ってよいか聞くときに見せる、名前と渡す中身。どの AI でも同じ形にする */
+export function toolUse(server: string, name: unknown, input: unknown): { name: string; input: string } {
+  const values = input !== null && typeof input === 'object' ? Object.entries(input) : [];
+  const all = values.map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join('\n');
+  const rest = all.length - TOOL_INPUT_MAX;
+  return { name: typeof name === 'string' && name ? `${server} / ${name}` : server, input: rest > 0 ? `${all.slice(0, TOOL_INPUT_MAX)}\n…（あと ${rest} 文字）` : all };
+}
+
 export interface TurnContext {
   readonly threadId: string;
   readonly workPath: string;

@@ -40,6 +40,9 @@ else if (args[0] === 'login' && args[1] === 'status') {
     else if (text.startsWith('実行 ')) {
       const answer = await ask('item/commandExecution/requestApproval', { itemId: 'c1', command: text.slice(3), cwd, reason: null });
       await say(`結果：${answer.decision}`);
+    } else if (text === '道具を使って') {
+      const answer = await ask('mcpServer/elicitation/request', { serverName: 'mine', mode: 'form', message: 'x', _meta: { codex_approval_kind: 'mcp_tool_call', tool_name: 'js', tool_params: { code: 'read("a")\nrun()' } }, requestedSchema: { type: 'object', properties: {} } });
+      await say(`結果：${answer.action}`);
     } else if (text === '知らない要求') {
       await say(`結果：${JSON.stringify(await ask('item/unknown/requestApproval', {}))}`);
     } else if (text === '長い処理') for (;;) {
@@ -58,7 +61,7 @@ else if (args[0] === 'login' && args[1] === 'status') {
     if (method === 'initialize') send({ id, result: { userAgent: 'fake' } });
     else if (method === 'model/list')
       send({ id, result: { data: state.models.map((m, i) => ({ id: m.id, model: m.id, displayName: m.id, description: '', hidden: false, isDefault: i === 0, defaultReasoningEffort: 'medium', supportedReasoningEfforts: m.efforts.map((reasoningEffort) => ({ reasoningEffort, description: '' })) })), nextCursor: null } });
-    else if (method === 'config/read') send({ id, result: { config: { model: state.model ?? null, model_reasoning_effort: null, mcp_servers: { mine: { command: 'x' } } } } });
+    else if (method === 'config/read') send({ id, result: { config: { model: state.model ?? null, model_reasoning_effort: null, mcp_servers: { mine: { command: 'x', tools: { js: { approval_mode: 'approve' } } } } } } });
     else if (method === 'thread/start' || method === 'thread/resume') {
       record(method, { params });
       if (params.threadId === 'lost') return send({ id, error: { code: -32600, message: 'no rollout found' } });

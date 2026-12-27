@@ -121,6 +121,7 @@ function toProject(r: Row): Project {
     permissionMode: r.permission_mode as Project['permissionMode'],
     useWorktree: r.use_worktree === 1,
     ignorePatterns: JSON.parse(r.ignore_patterns as string),
+    toolPlaces: JSON.parse(r.tool_places as string),
     // 道具の組のひな形で作ったものは、その ID（最初の依頼の例を引くため、D-63②）
     presetId: (r.service_preset_id as string | null) ?? (r.preset_id as string),
     version: r.version as number,
@@ -890,9 +891,11 @@ export class Store {
       if (used && used.id !== id) throw new AppError('ERR-118', { params: { プロジェクト名: used.name } });
       this.#db.run(
         `UPDATE projects SET name=?, folder_path=?, default_provider=?, default_model=?, reasoning_effort=?, permission_mode=?,
-         use_worktree=?, ignore_patterns=?, updated_at=?, version=version+1 WHERE id=?`,
+         use_worktree=?, ignore_patterns=?, tool_places=?, updated_at=?, version=version+1 WHERE id=?`,
         p.name, p.folderPath, p.defaultProvider, p.defaultModel, p.reasoningEffort, p.permissionMode,
-        p.useWorktree ? 1 : 0, JSON.stringify(p.ignorePatterns), Date.now(), id,
+        p.useWorktree ? 1 : 0, JSON.stringify(p.ignorePatterns),
+        // 別のフォルダにしたら、前のフォルダで許した道具は引き継がない
+        JSON.stringify(p.folderPath === before.folderPath ? p.toolPlaces : []), Date.now(), id,
       );
       // 作業ツリーを分けていない会話は、新しいフォルダで続ける
       if (p.folderPath !== before.folderPath) this.#db.run('UPDATE threads SET work_path=? WHERE project_id=? AND branch IS NULL', p.folderPath, id);

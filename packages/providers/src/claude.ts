@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { query, type McpServerConfig, type Options, type Query, type SDKMessage, type SpawnedProcess, type SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import type { FileDiff } from '#contracts/dto';
 import { AppError } from '#contracts/errors';
-import { ProviderAdapter, promptOf, rulesSection, type ApprovalAsk, type TurnContext } from './adapter.ts';
+import { ProviderAdapter, promptOf, rulesSection, toolUse, type ApprovalAsk, type TurnContext } from './adapter.ts';
 import { resumeTime, type CliSpec, type Launch, type ModelInfo } from './cli.ts';
 import { diffLines, fileDiff } from './diff.ts';
 import { answerMcp, isHostTool, type HostTools } from './host-tools.ts';
@@ -262,7 +262,8 @@ class ClaudeTurn {
   async #askFor(tool: string, input: Input): Promise<ApprovalAsk | null> {
     const cwd = this.#ctx.workPath;
     const network = (host: string): ApprovalAsk => ({ kind: 'network', detail: { cwd, host } });
-    if (tool.startsWith('mcp__')) return network(tool.slice(5).replace('__', ' / '));
+    const [server, name] = mcpName(tool);
+    if (server !== undefined) return { kind: 'network', detail: { cwd, host: `${server} / ${name}`, tool: toolUse(server, name, input) } };
     switch (tool) {
       case 'Bash':
       case 'PowerShell':

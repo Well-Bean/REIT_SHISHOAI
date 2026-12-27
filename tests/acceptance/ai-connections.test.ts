@@ -157,14 +157,15 @@ test('AT-004：運営がサインイン方式を止めると、API キー方式�
   assert.equal((await find('codex')).usable, true);
 });
 
-test('許可の判定：外を指すコマンドは断り、囲いの無いコマンドは「任せる」でも聞く', () => {
+test('許可の判定：外に書くコマンドは断り、外を使うだけなら「任せる」でも聞き（D-79）、囲いの無いコマンドは「任せる」でも聞く', () => {
   const workPath = process.cwd();
   const run = (command: string, sandboxed = false, permissionMode: 'ask' | 'auto' = 'auto') =>
     judge({ kind: 'command', detail: { cwd: workPath, command }, sandboxed }, { workPath, permissionMode, autoAllowKinds: [] });
   for (const c of [
-    'echo x > ../a.txt', 'cp a ~/b', 'cp a "$HOME/b"', 'Set-Content $env:USERPROFILE/a x', 'copy a %USERPROFILE%', 'cd .. && touch a',
+    'echo x > ../a.txt', 'cp a ~/b', 'cp a "$HOME/b"', 'Set-Content $env:USERPROFILE/a x', 'copy a %USERPROFILE%', 'npm test && cp a ../b', 'mkdir "../a b"', 'npm test 2>../log.txt',
     process.platform === 'win32' ? 'Set-Content C:/Windows/a x' : 'touch /etc/a', 'echo x>/tmp/../etc/a', 'tee --output=../x',
   ]) assert.equal(run(c), 'deny', c);
+  for (const c of ['cd .. && touch a', 'cat ../a.txt', 'cp ../kit/a.txt b.txt', 'node ../kit/a.js', 'mkdir out && node ../kit/a.js']) assert.equal(run(c, true), 'ask', c);
   for (const c of ['npm test', 'git log --oneline HEAD..main', 'ls ./src', 'node a.js 2>/dev/null', 'echo https://example.com/a/b', `ls "${workPath}"`, 'grep -r "a/b" src', 'echo 1...3']) {
     assert.equal(run(c), 'ask', c);
     assert.equal(run(c, true), 'allow', c);

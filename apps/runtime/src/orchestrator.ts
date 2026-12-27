@@ -10,7 +10,7 @@ import { DeltaBuffer } from './delta-buffer.ts';
 import type { EventBus } from './event-bus.ts';
 import { withHandoff, withRevert } from './handoff.ts';
 import type { Models } from './models.ts';
-import { canRemember, judge, riskOf } from './permission.ts';
+import { canRemember, judge, outsideOf, riskOf } from './permission.ts';
 import { copyRules, rulesForPrompt } from './rules.ts';
 import type { Store, ThreadPatch, ThreadRecord } from './store.ts';
 import { styleFor } from './persona.ts';
@@ -204,15 +204,22 @@ export class Orchestrator {
     if (!turn || !answer || turn.abort.signal.aborted) throw new AppError('ERR-107');
 
     const thread = this.#store.getThreadRecord(approval.threadId);
-    const keep = remember && decision === 'approve' && approval.risk === 'normal' && canRemember(approval.kind);
+    const kept = remember && decision === 'approve';
+    const keep = kept && approval.risk === 'normal' && canRemember(approval.kind);
+    // 覚えるのは、画面に出した置き場だけ（D-79）
+    const places = (kept && approval.detail.outside?.keep) || [];
     this.#commit({
       threadId: thread.id,
       turnNo: turn.turnNo,
       status: turn.waiting.size > 1 ? 'awaiting_approval' : 'running',
       events: [{ kind: 'approval_decision', payload: { approvalId, kind: approval.kind, decision, by: 'user' } }],
       patch: keep ? { autoAllowKinds: [...new Set([...thread.autoAllowKinds, approval.kind])] } : {},
-      also: () => this.#store.settleApproval(approvalId, decision === 'approve' ? 'approved' : 'denied'),
+      also: () => {
+        this.#store.settleApproval(approvalId, decision === 'approve' ? 'approved' : 'denied');
+        if (places.length > 0) this.#keepPlaces(thread.projectId, places);
+      },
     });
+    if (places.length > 0) this.#bus.publish({ type: 'project', data: this.#store.getProject(thread.projectId) });
     this.#bus.publish({ type: 'approval', data: this.#store.getApproval(approvalId) });
     turn.waiting.delete(approvalId);
     answer(decision);
@@ -370,17 +377,24 @@ export class Orchestrator {
     return first?.kind === 'handoff' ? withHandoff(first.payload.summary, text) : text;
   }
 
+  #keepPlaces(projectId: string, places: readonly string[]): void {
+    const { version, toolPlaces } = this.#store.getProject(projectId);
+    this.#store.updateProject(projectId, version, { toolPlaces: [...new Set([...toolPlaces, ...places])] });
+  }
+
   async #requestApproval(turn: Turn, ask: ApprovalAsk): Promise<Decision> {
     const { signal } = turn.abort;
     signal.throwIfAborted();
     const thread: ThreadRecord = this.#store.getThreadRecord(turn.threadId);
-    const verdict = judge(ask, thread);
+    const verdict = judge(ask, { ...thread, toolPlaces: this.#store.getProject(thread.projectId).toolPlaces });
     if (verdict !== 'ask') {
       const decision = verdict === 'allow' ? 'approve' : 'deny';
       this.#append(thread.id, turn.turnNo, { kind: 'approval_decision', payload: { kind: ask.kind, decision, by: 'policy' } });
       return decision;
     }
-    const approval = this.#store.createApproval(thread.id, ask.kind, riskOf(ask, thread.workPath), ask.detail);
+    const outside = outsideOf(ask, thread.workPath);
+    const detail = outside ? { ...ask.detail, outside: { paths: outside.paths, keep: outside.places } } : ask.detail;
+    const approval = this.#store.createApproval(thread.id, ask.kind, riskOf(ask, thread.workPath), detail);
     const answer = new Promise<Decision>((resolve, reject) => {
       turn.waiting.set(approval.id, resolve);
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });

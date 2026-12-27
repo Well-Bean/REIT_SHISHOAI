@@ -214,6 +214,8 @@ export const METHODS = {
       permissionMode: s.optional(s.oneOf(PERMISSION_MODES)),
       useWorktree: s.optional(s.bool()),
       ignorePatterns: s.optional(s.array(s.string({ min: 1, max: 100, trim: true, pattern: /^[^()\r\n]+$/ }), { max: 50 })),
+      /** 続けて使ってよい道具の置き場。取り消す（減らす）ことだけができ、足すのは許可の画面だけ（D-79） */
+      toolPlaces: s.optional(s.array(s.string({ min: 1, max: 1024 }), { max: 200 })),
     }),
   ),
   /** API-PRJ-06。フォルダとルールのファイルは残す */
@@ -545,6 +547,7 @@ export const METHODS = {
     s.object({
       approvalId: s.ulid(),
       decision: s.oneOf(['approve', 'deny']),
+      /** ファイルの変更はこの会話で、作業フォルダの外の道具はこのプロジェクトで、続けて許す */
       rememberInThread: s.optional(s.bool()),
     }),
   ),

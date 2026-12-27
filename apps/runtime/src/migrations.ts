@@ -445,4 +445,8 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX idx_service_panels_thread ON service_panels (thread_id);
   ALTER TABLE threads ADD COLUMN panel_service TEXT CHECK (panel_service IS NULL OR panel_service IN ('sodateai'));
   `,
+  // 作業フォルダの外にあるスキルの道具の置き場のうち、本人が続けて使ってよいとしたもの（D-79）。プロジェクトごと
+  `
+  ALTER TABLE projects ADD COLUMN tool_places TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_places));
+  `,
 ];

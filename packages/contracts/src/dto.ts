@@ -29,6 +29,8 @@ export interface Project {
   permissionMode: PermissionMode;
   useWorktree: boolean;
   ignorePatterns: string[];
+  /** 作業フォルダの外にあるスキルの道具の置き場のうち、本人が続けて使ってよいとしたもの（D-79） */
+  toolPlaces: string[];
   presetId: string;
   version: number;
 }
@@ -149,6 +151,10 @@ export interface ApprovalDetail {
   files?: FileDiff[];
   command?: string;
   host?: string;
+  /** AI が使おうとしている道具（MCP）の名前と、渡す中身 */
+  tool?: { name: string; input: string };
+  /** コマンドが使う、作業フォルダの外の場所。keep は「このプロジェクトでは続けて使う」で覚える置き場（空なら選べない、D-79） */
+  outside?: { paths: string[]; keep: string[] };
 }
 
 export interface Approval {

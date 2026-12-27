@@ -302,11 +302,11 @@ test('AT-092 前の版から上げたとき、もうプロジェクトのある�
   for (const [has, step] of [[true, 'skipped'], [false, 'purpose']] as const) {
     const h = await Harness.start(t);
     if (has) await h.newThread();
-    // 初回の案内ができる前（要件 v1.43 まで）の記録に戻してから、新しい版で開く。あとの版（D-70・D-71）で足したものも外す
+    // 初回の案内ができる前（要件 v1.43 まで）の記録に戻してから、新しい版で開く。あとの版（D-70・D-71・D-79）で足したものも外す
     await h.restart({}, (file) => {
       const db = new DatabaseSync(file);
       const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-      db.exec(`DROP TABLE service_panels; ALTER TABLE threads DROP COLUMN panel_service; DROP TABLE drafts; DROP TABLE thread_marks; ALTER TABLE threads DROP COLUMN closed; DROP TABLE first_run; PRAGMA user_version=${version - 3};`);
+      db.exec(`ALTER TABLE projects DROP COLUMN tool_places; DROP TABLE service_panels; ALTER TABLE threads DROP COLUMN panel_service; DROP TABLE drafts; DROP TABLE thread_marks; ALTER TABLE threads DROP COLUMN closed; DROP TABLE first_run; PRAGMA user_version=${version - 4};`);
       db.close();
     });
     assert.equal((await h.client.call('firstRun.get', {})).run.step, step);
