@@ -70,6 +70,8 @@ export class Orchestrator {
   /** 消している途中などで、依頼を受けない会話 */
   readonly #held = new Set<string>();
   readonly #turns = new Map<string, Turn>();
+  /** 会話ごとに、AI に最後に渡したルールの文。変わったら、続きの依頼に添える（FR-50） */
+  readonly #rulesGiven = new Map<string, string | null>();
   readonly #queue: Turn[] = [];
   #running = 0;
 
@@ -266,6 +268,7 @@ export class Orchestrator {
       abort.signal.throwIfAborted();
       // AI が何かをし始めたか。し始める前に本体が終わったときだけ、1回つなぎ直す（F-THR-11）
       let progressed = false;
+      const rules = rulesForPrompt(thread.workPath, turn.adapter.readsClaudeMd);
       const attempt = (sessionId: string | null) => turn.adapter.runTurn({
         threadId,
         workPath: thread.workPath,
@@ -275,7 +278,8 @@ export class Orchestrator {
         ignorePatterns: project.ignorePatterns,
         style,
         tools,
-        rules: rulesForPrompt(thread.workPath),
+        rules,
+        rulesChanged: this.#rulesGiven.has(threadId) ? this.#rulesGiven.get(threadId) !== rules : rules !== null,
         launch: turn.launch,
         permissionMode: thread.permissionMode,
         sessionId,
@@ -315,6 +319,7 @@ export class Orchestrator {
       await work.finally(() => checkpoint && this.#checkpoints.finish(checkpoint));
       buffer.flush();
       abort.signal.throwIfAborted();
+      this.#rulesGiven.set(threadId, rules);
       this.#commit({ threadId, turnNo, status: 'completed', patch: { unread: true } });
     } catch (error) {
       buffer.flush();

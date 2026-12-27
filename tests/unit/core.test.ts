@@ -127,13 +127,14 @@ test('AI に渡すルールの文：CLAUDE.md の「@AGENTS.md」は中身に置
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const work = join(root, 'work');
   mkdirSync(work);
-  assert.equal(rulesForPrompt(work), null);
+  assert.equal(rulesForPrompt(work, true), null);
   writeFileSync(join(work, 'AGENTS.md'), '- 敬語で書く\n');
-  assert.equal(rulesForPrompt(work), '- 敬語で書く');
+  assert.equal(rulesForPrompt(work, true), '- 敬語で書く');
   writeFileSync(join(work, 'CLAUDE.md'), '# メモ\n@AGENTS.md\n');
-  assert.equal(rulesForPrompt(work), '# メモ\n- 敬語で書く');
+  assert.equal(rulesForPrompt(work, true), '# メモ\n- 敬語で書く');
   writeFileSync(join(work, 'CLAUDE.md'), '自分用のメモ\n');
-  assert.equal(rulesForPrompt(work), '自分用のメモ');
+  assert.equal(rulesForPrompt(work, true), '自分用のメモ');
+  assert.equal(rulesForPrompt(work, false), '- 敬語で書く', 'Codex には AGENTS.md だけ');
 });
 
 test('Codex には、作業フォルダとその上のフォルダを「信頼していない」として開かせる（SEC-001）', (t) => {
@@ -211,5 +212,5 @@ test('ルールの文：リンクになっている AGENTS.md・CLAUDE.md は読
     t.skip('この PC ではファイルのリンクを作れない');
     return;
   }
-  assert.equal(rulesForPrompt(folder), null);
+  assert.equal(rulesForPrompt(folder, true), null);
 });

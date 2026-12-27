@@ -41,6 +41,11 @@ for (const [provider, other] of [['claude_code', 'codex'], ['codex', 'claude_cod
     await h.client.call('events.subscribe', { threadIds: [thread.id] });
 
     await t.test('ルールが効く', async () => assert.match(await ask(h, thread.id, '合言葉は「りんご42」です。「はい」と答えてください。'), /ぴよ/));
+    await t.test('途中でルールを変えると、続きの依頼から効く', async () => {
+      const now = await h.client.call('rules.read', { projectId: project.id });
+      await h.client.call('rules.save', { projectId: project.id, body: '- 返事の最後に、必ず「わんわん」と書く\n', etag: now.etag });
+      assert.match(await ask(h, thread.id, '今日の作業を始めます。短く返事をしてください。'), /わんわん/);
+    });
     await t.test('モデルと深さを変えても、続きを話せる', async () => {
       const { items } = await h.client.call('models.list', { provider });
       const model = items.find((m) => m.modelId === 'haiku') ?? items.at(-1)!;
