@@ -58,8 +58,12 @@ const focused = (page: Page) => page.evaluate(() => {
 });
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const title = (page: Page, name: string) => page.getByRole('heading', { name }).waitFor();
-/** 1つの画面で、目立つ主ボタンは1つだけ */
-const primaries = (page: Page) => page.locator('app-first-run-screen .foot ui-button').evaluateAll((all) => all.filter((b) => (b as unknown as { model: { look?: string } }).model.look === 'primary').length);
+/**
+ * 1つの画面で、目立つ主ボタンは1つだけ。
+ * ボタンを探すのと数えるのを、画面の中で一度に行う（分かれていると、あいだに描き直されたとき、消えたボタンまで数える）
+ */
+const primaries = (page: Page) =>
+  page.locator('app-first-run-screen').evaluate((host) => [...host.shadowRoot!.querySelectorAll('.foot ui-button')].filter((b) => (b as unknown as { model: { look?: string } }).model.look === 'primary').length);
 
 test('AT-088・089・091 目的 → 依頼の確認 → 許可 → できたものを開く・写す・直す → 使う、まで通す', async (t) => {
   const { start, documents, home, env, root } = place(t);
